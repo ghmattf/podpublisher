@@ -14,3 +14,7 @@ Wording is the owner's. Completed items are removed from this list (the history 
 
 ## New (2026-11-26, evening)
 
+
+## New (2026-12-05)
+
+45. do a security audit on this plugin
