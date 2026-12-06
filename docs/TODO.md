@@ -14,3 +14,7 @@ Wording is the owner's. Completed items are removed from this list (the history 
 
 ## New (2026-11-26, evening)
 
+
+## New (2026-12-06)
+
+53. fix 1 and 2 (security audit findings 1 and 2; the report is in the claude.ai Project)
