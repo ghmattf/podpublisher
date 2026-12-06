@@ -113,21 +113,14 @@ What sovereignfeeds.com offers, from its site (2026-11-20): create a feed (requi
 - B. **Done in 0.5.0.** Episodes: list, add episode (creates its folder), upload the audio file, show notes, publish date, duration; episodes appear in the feed.
 - C. **Done in 0.7.0.** Podcasting 2.0 tags: funding, location, cast (person), value block and time splits, block, podroll, license.
 - D. **Done in 0.8.0 and 0.9.0** (decisions 39-46 and 48-58): chapters, transcripts, soundbites, alternate files, comments, complete, locked, txt, picture sizes, trailer, live items, episode extras.
-- E. Import podcast. **Dropped (owner, 2026-11-23): TODO 2, adopting a feed already on the server, replaces it.**
-- F. Podcast Index: register the feed; Podping when a feed is updated and for live start/end.
-- G. Raw XML editor with checks, and download. **Not required (owner, 2026-11-23).**
-- H. Live items (done in 0.9.0), value block updater across podcasts, favourites. **Updater and favourites: out of scope / not relevant (owner, 2026-11-23).**
+- F. Podcast Index: tell Podcast Index when a feed is updated, using its keyless pubnotify (owner suggestion, 2026-12-06; not built). Podping: not decided.
+- H. Live items. **Done in 0.9.0.**
 
 ## Open items
 - Drop-down lists (TODO 9): the owner reports having to press, hold and release the mouse on an option instead of clicking once to open and once to choose. Not reproduced and not caused by anything in this plugin: every drop-down is a plain HTML `<select>` (language, category, type, audio source, audio file, audio type, episode type, status) and the plugin's only script (hiding the unused audio fields) does not touch them. This is how native lists behave in some browser and system combinations. To find out whether it is the plugin: does it also happen in WordPress's own drop-downs (for example Settings, General, Timezone) and on other sites? Which browser, system and mouse or trackpad? If it does, the fix is outside the plugin; if not, the next step is to replace the native lists with a custom control (a bigger change that costs keyboard and screen-reader support).
-- Scheduling: should future-dated episodes appear automatically (WP-Cron), and should the feed also be rewritten when the clock passes a date?
-- Scope, feature list and anything that is out of scope still need to be decided; record them here.
+- Scheduling (WP-Cron): **on hold** (owner, 2026-12-06). Question: should future-dated episodes appear automatically, and should the feed be rewritten when the clock passes a date?
+- Scope: the feature list is the breakdown above (chunks A to D done, F next). The owner is not ready for 1.0 yet (2026-12-06); no target version is set.
 - Owner's to-do list: see `docs/TODO.md`.
-
-## Out of scope (do not add without asking)
-- **Favourites** (Sovereign Feeds-style) are not relevant (owner, 2026-11-23).
-- **Live value block updating** (changing the value block across podcasts or live) is out of scope at this stage (owner, 2026-11-23).
-- Not required: a raw XML editor and download (chunk G), and a separate Import podcast (chunk E), because TODO 2 (adopt a feed already on the server) covers it (owner, 2026-11-23).
 
 90. **Audio section as a pop-up (0.20.0).** The episode page shows the current file (name, size, type, with "Open" as a button) and its duration as plain text; the rest of the audio settings (source, upload, folder file, external URL, editable Duration) live in a pop-up opened by "Add audio" or "Replace audio". While a file uploads, the pop-up shows only the progress bar and status and OK is disabled. OK keeps the changes and shows a "New audio ready" line; they take effect when the episode is saved. Cancel closes the pop-up and puts the fields back as they were; during an upload it first asks for confirmation and then stops the upload. Esc counts as Cancel. "Live episodes" now comes first on the Episodes tab. Chunked upload for images, transcripts, chapters and time-splits is recorded as TODO 43 and not built.
 
@@ -160,3 +153,5 @@ What sovereignfeeds.com offers, from its site (2026-11-20): create a feed (requi
 - Assumption: older podcasts whose folder holds extra files of the owner's (for example a hand-added file) now keep their folder on delete and show a warning. Not tested on a multisite network or a real browser.
 
 99. **Security audit follow-up (2026-12-06).** Fixes for the remaining findings are planned but not built; one finding is on hold at the owner's request. Details are not kept in this public repo. Next: build the planned fixes when the owner approves.
+
+100. **Scope tidy-up (2026-12-06).** Favourites, live value-block updating, the raw XML editor and a separate import are removed from the project (they are no longer listed anywhere). Scheduling is on hold. Chunk F is now Podcast Index pubnotify only, not yet built. Not ready for 1.0.
