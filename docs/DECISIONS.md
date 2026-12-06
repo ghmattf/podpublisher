@@ -150,3 +150,5 @@ What sovereignfeeds.com offers, from its site (2026-11-20): create a feed (requi
 - The pop-up dialog itself no longer scrolls (`overflow:hidden`); only its inner box does, so there is one scroll bar.
 - Refines 95: an episode is marked "Pending feed write" only when it is saved as published, or when a save takes a published episode back to draft (it leaves the feed). A draft that was never published stays "Draft".
 - Saving an episode warns (it still saves) when another episode of the same podcast has the same title (ignoring case) or the same season and episode number for the same episode type. Different seasons with the same episode number are fine.
+
+97. **Security audit of 0.24.2 (2026-12-06).** Done; no plugin code changed. The report was given to the owner and saved in the claude.ai Project "PodPublisher" (`claude/security-audit-0.24.2.md`). It is deliberately **not** committed here because this repository is public and fixes are not yet made. Open item: the owner chooses which findings to fix.
