@@ -13,12 +13,3 @@ Wording is the owner's. Completed items are removed from this list (the history 
 
 
 ## New (2026-11-26, evening)
-
-
-## New (2026-12-06, later)
-
-54. Scope: elaborate this item (open item in DECISIONS.md).
-55. Security audit findings 3, 5 and 6: plan these fixes.
-56. Security audit finding 4: put on hold.
-57. Security audit finding 7: elaborate.
-58. Security audit, smaller hardening ideas: elaborate.
