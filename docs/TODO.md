@@ -13,3 +13,8 @@ Wording is the owner's. Completed items are removed from this list (the history 
 
 
 ## New (2026-11-26, evening)
+
+## New (2026-12-06, evening)
+
+54. Podcast Index pubnotify: triggered by the user, the plugin may prompt the user to do so.
+55. Build the security items: fixes 3, 5, 6, 7 and the smaller hardening ideas (picture pixel limit, https-only redirects, chunk temp folder on nginx, pin actions/checkout).
