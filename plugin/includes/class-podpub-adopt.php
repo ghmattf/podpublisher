@@ -99,7 +99,7 @@ class PodPub_Adopt {
 		if ( is_wp_error( $dom ) ) {
 			return $dom;
 		}
-		return array( 'dom' => $dom, 'source' => $source, 'url' => $url, 'file' => $file, 'bytes' => strlen( $body ) );
+		return array( 'dom' => $dom, 'source' => $source, 'url' => $url, 'file' => $file, 'body' => $body, 'bytes' => strlen( $body ) );
 	}
 
 	/**
@@ -755,18 +755,35 @@ class PodPub_Adopt {
 
 	/**
 	 * Where the adopted feed will be written: back over the old file (and at the old
-	 * address) when it is on this server and can be written, otherwise in the new
-	 * podcast's own folder.
+	 * address) when that is a plain feed file on this server that can be written,
+	 * otherwise in the new podcast's own folder.
+	 *
+	 * A "plain feed file" ends in .xml or .rss and holds exactly the feed that was
+	 * read. Anything else (above all a script that produces the feed) is never
+	 * overwritten or copied to a .bak, which could publish its source code.
 	 *
 	 * @param array $loaded Result of load().
-	 * @return array { in_place: bool, file: string, url: string }
+	 * @return array { in_place: bool, file: string, url: string, not_plain: bool }
 	 */
 	public static function target( $loaded ) {
 		$file = $loaded['file'];
-		if ( '' !== $file && '' !== $loaded['url'] && is_writable( $file ) && is_writable( dirname( $file ) ) ) {
-			return array( 'in_place' => true, 'file' => $file, 'url' => $loaded['url'] );
+		$no   = array( 'in_place' => false, 'file' => '', 'url' => '', 'not_plain' => false );
+		if ( '' === $file || '' === $loaded['url'] ) {
+			return $no;
 		}
-		return array( 'in_place' => false, 'file' => '', 'url' => '' );
+		if ( ! self::is_plain_feed_file( $file, $loaded['body'] ) ) {
+			$no['not_plain'] = true;
+			return $no;
+		}
+		if ( ! is_writable( $file ) || ! is_writable( dirname( $file ) ) ) {
+			return $no;
+		}
+		return array( 'in_place' => true, 'file' => $file, 'url' => $loaded['url'], 'not_plain' => false );
+	}
+
+	private static function is_plain_feed_file( $file, $body ) {
+		$ext = strtolower( (string) pathinfo( $file, PATHINFO_EXTENSION ) );
+		return in_array( $ext, array( 'xml', 'rss' ), true ) && @file_get_contents( $file ) === $body; // phpcs:ignore WordPress.PHP.NoSilencedErrors
 	}
 
 	/**

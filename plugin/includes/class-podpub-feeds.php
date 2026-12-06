@@ -15,6 +15,7 @@ class PodPub_Feeds {
 	const POST_TYPE = 'podpub_feed';
 	// An adopted feed is written back over its old file, at its old address (set by PodPub_Adopt).
 	const META_FEED_FILE = '_podpub_feed_file';
+	const META_FOLDER_KEY = '_podpub_folder_key';
 	const META_FEED_SHA  = '_podpub_feed_sha';
 	const META_FEED_URL  = '_podpub_feed_url';
 
@@ -97,6 +98,10 @@ class PodPub_Feeds {
 			return $id;
 		}
 		update_post_meta( $id, '_podpub_dir', $dir );
+		$key = bin2hex( random_bytes( 16 ) );
+		if ( false !== @file_put_contents( PodPub_Storage::base_path() . '/' . $dir . '/' . PodPub_Storage::MARKER, $key ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors,WordPress.WP.AlternativeFunctions
+			update_post_meta( $id, self::META_FOLDER_KEY, $key );
+		}
 		return $id;
 	}
 
@@ -277,6 +282,76 @@ class PodPub_Feeds {
 	}
 
 	/**
+	 * Is the folder with this podcast's folder name, inside the current Podcast folder,
+	 * really this podcast's? The name alone is not enough: after the Podcast folder
+	 * setting changes, another folder can have the same name. Ask before deleting.
+	 *
+	 * Podcasts made since 0.24.3 have a marker file holding a key only they know.
+	 * Older ones have none, so their folder must hold this podcast's feed (with its
+	 * guid) or the folders of all its episodes.
+	 *
+	 * @param int $id Record id.
+	 * @return bool
+	 */
+	public static function owns_folder( $id ) {
+		$dir  = self::dir_name( $id );
+		$base = PodPub_Storage::base_path();
+		if ( '' === $dir || $dir !== PodPub_Storage::slug( $dir, '' ) || '' === $base ) {
+			return false;
+		}
+		$path   = $base . '/' . $dir;
+		$marker = $path . '/' . PodPub_Storage::MARKER;
+		$key    = (string) get_post_meta( (int) $id, self::META_FOLDER_KEY, true );
+		if ( '' !== $key ) {
+			return is_file( $marker ) && hash_equals( $key, trim( (string) file_get_contents( $marker ) ) );
+		}
+		if ( file_exists( $marker ) ) {
+			return false; // Marked as another podcast's folder.
+		}
+		$guid = (string) PodPub_Details::get( $id )['guid'];
+		$feed = $path . '/' . $dir . '.xml';
+		if ( '' !== $guid && is_file( $feed ) && false !== strpos( (string) file_get_contents( $feed ), '<podcast:guid>' . $guid . '</podcast:guid>' ) ) {
+			return true;
+		}
+		$episodes = PodPub_Episodes::all( $id );
+		foreach ( $episodes as $e ) {
+			$ep = PodPub_Episodes::dir_name( $e->ID );
+			if ( '' === $ep || ! is_dir( $path . '/' . $ep ) ) {
+				return false;
+			}
+		}
+		return (bool) $episodes;
+	}
+
+	/**
+	 * For a folder without a marker file (an older podcast), deleting the whole folder
+	 * also needs everything at its top level to be something PodPublisher makes.
+	 *
+	 * @param int $id Record id.
+	 * @return bool
+	 */
+	private static function may_delete_folder( $id ) {
+		if ( ! self::owns_folder( $id ) ) {
+			return false;
+		}
+		if ( '' !== (string) get_post_meta( (int) $id, self::META_FOLDER_KEY, true ) ) {
+			return true;
+		}
+		$dir  = self::dir_name( $id );
+		$ours = array( '.', '..', 'index.html' );
+		foreach ( PodPub_Episodes::all( $id ) as $e ) {
+			$ours[] = PodPub_Episodes::dir_name( $e->ID );
+		}
+		$files = '/^(?:' . preg_quote( $dir, '/' ) . '\.xml(?:\.bak[23]?)?|cover(?:-\d+)?\.(?:jpg|png|gif))$/';
+		foreach ( scandir( PodPub_Storage::base_path() . '/' . $dir ) as $name ) {
+			if ( ! in_array( $name, $ours, true ) && ! preg_match( $files, $name ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * Delete a podcast: all its episodes and the podcast record, and, only when asked,
 	 * its folder on disk (feed file, show art, every episode folder and audio file).
 	 * Without the folder option the files stay where they are and the feed address
@@ -304,6 +379,8 @@ class PodPub_Feeds {
 				$out['warnings'][] = 'The podcast\'s folder name is not a safe name, so its files were not deleted.';
 			} elseif ( ! is_dir( $path ) ) {
 				$out['warnings'][] = 'The podcast\'s folder was not found in the Podcast folder, so there were no files to delete.';
+			} elseif ( ! self::may_delete_folder( $id ) ) {
+				$out['warnings'][] = 'No files were deleted: PodPublisher could not confirm that the folder ' . $path . ' belongs to this podcast (this can happen if the Podcast folder setting was changed, or for a podcast made with an older version). Check it, and delete it by hand if it is the right one.';
 			} elseif ( PodPub_Storage::remove_tree( $path ) ) {
 				$out['files_deleted'] = true;
 			} else {

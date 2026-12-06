@@ -1018,7 +1018,12 @@ class PodPub_Episodes {
 		$pdir   = PodPub_Feeds::dir_name( $podcast_id );
 		// Only a folder whose name is exactly a safe name, inside this podcast's folder.
 		if ( '' !== $ep_dir && $ep_dir === PodPub_Storage::slug( $ep_dir, '' ) && '' !== $pdir ) {
-			PodPub_Storage::remove_tree( PodPub_Storage::base_path() . '/' . $pdir . '/' . $ep_dir );
+			$path = PodPub_Storage::base_path() . '/' . $pdir . '/' . $ep_dir;
+			if ( PodPub_Feeds::owns_folder( $podcast_id ) ) {
+				PodPub_Storage::remove_tree( $path );
+			} elseif ( is_dir( $path ) ) {
+				$out['warnings'][] = 'The episode was removed, but its files were not deleted: PodPublisher could not confirm that ' . $path . ' belongs to this podcast. Check it, and delete it by hand if it is the right one.';
+			}
 		}
 		if ( $delete_post ) {
 			PodPub_Posts::trash_for_episode( $id );

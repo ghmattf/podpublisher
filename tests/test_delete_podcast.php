@@ -110,6 +110,26 @@ list( $p6 ) = make_podcast( 'No Tick' );
 $r = PodPub_Feeds::delete( $p6, false );
 check( 'files box not ticked: nothing on disk is touched', is_dir( "$base/No_Tick" ) && $r['files_deleted'] === false );
 
+// Another folder with the same name (the Podcast folder setting changed) is never deleted (audit finding 2).
+list( $p7 ) = make_podcast( 'Same Name' );
+check( 'new podcast: folder has a marker file', is_file( "$base/Same_Name/.podpublisher" ) );
+PodPub_Storage::remove_tree( "$base/Same_Name" );
+mkdir( "$base/Same_Name" );
+put( "$base/Same_Name/precious.txt", 'not yours' );
+$r = PodPub_Feeds::delete( $p7, true );
+check( 'same-name folder that is not this podcast\'s: kept, warning given, records removed', $r['files_deleted'] === false && is_file( "$base/Same_Name/precious.txt" ) && count( $r['warnings'] ) === 1 && PodPub_Feeds::get( $p7 ) === null );
+list( $p8 ) = make_podcast( 'Older One' );
+delete_post_meta( $p8, PodPub_Feeds::META_FOLDER_KEY );
+unlink( "$base/Older_One/.podpublisher" );
+$r = PodPub_Feeds::delete( $p8, true );
+check( 'older podcast without a marker: its own folder is still deleted', $r['files_deleted'] === true && ! file_exists( "$base/Older_One" ) );
+list( $p9 ) = make_podcast( 'Older Extra' );
+delete_post_meta( $p9, PodPub_Feeds::META_FOLDER_KEY );
+unlink( "$base/Older_Extra/.podpublisher" );
+put( "$base/Older_Extra/notes.txt", 'someone else\'s file' );
+$r = PodPub_Feeds::delete( $p9, true );
+check( 'older podcast whose folder holds foreign files: not deleted', $r['files_deleted'] === false && is_file( "$base/Older_Extra/notes.txt" ) );
+
 // Clean up.
 $it = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $tmp, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::CHILD_FIRST );
 foreach ( $it as $f ) { ( $f->isDir() && ! $f->isLink() ) ? rmdir( $f ) : unlink( $f ); }

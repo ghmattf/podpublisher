@@ -235,6 +235,18 @@ $ro = PodPub_Adopt::plan( PodPub_Adopt::load( $OLD ) );
 check( 'read-only old feed: not written in place (the report says so)', ! is_wp_error( $ro ) && ( posix_geteuid() === 0 || $ro['report']['target']['in_place'] === false ) );
 chmod( dirname( $OLD ), 0755 ); chmod( $OLD, 0644 );
 
+// A script that makes the feed is never overwritten or copied to .bak (audit finding 1).
+$PHPF = "$tmp/uploads/old/feed.php";
+file_put_contents( $PHPF, file_get_contents( $OLD ) );
+$GLOBALS['web']['https://example.com/wp-content/uploads/old/feed.php'] = $GLOBALS['web'][ $OLDURL ];
+$sp = PodPub_Adopt::plan( PodPub_Adopt::load( 'https://example.com/wp-content/uploads/old/feed.php' ) );
+check( 'script feed: not written in place, and the report says why', ! is_wp_error( $sp ) && $sp['report']['target']['in_place'] === false && $sp['report']['target']['not_plain'] === true );
+$before = file_get_contents( $PHPF );
+PodPub_Adopt::commit( PodPub_Adopt::load( 'https://example.com/wp-content/uploads/old/feed.php' ), $sp['report']['hash'] );
+check( 'script feed: file untouched and no .bak made', file_get_contents( $PHPF ) === $before && ! file_exists( "$PHPF.bak" ) );
+file_put_contents( "$tmp/uploads/old/other.xml", str_replace( '<rss', '<!-- changed -->' . "\n" . '<rss', file_get_contents( $OLD ) ) );
+check( 'plain .xml feed: still written in place', PodPub_Adopt::plan( PodPub_Adopt::load( $OLD ) )['report']['target']['in_place'] === true );
+
 // Deleting an adopted podcast does not delete the old feed file.
 $d = PodPub_Feeds::delete( $pid, true );
 check( 'delete: an adopted feed file outside the podcast folder is never deleted (a warning says so)', is_file( $OLD ) && (bool) array_filter( $d['warnings'], function ( $w ) { return false !== strpos( $w, 'was not deleted' ); } ) );

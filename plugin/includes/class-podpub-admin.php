@@ -101,7 +101,8 @@ class PodPub_Admin {
 			$path = $old['storage_path'];
 			$url  = $old['storage_url'];
 		}
-		if ( '' !== $path && ! PodPub_Storage::ensure_dir( $path ) ) {
+		$locked = function_exists( 'is_multisite' ) && is_multisite() && ! current_user_can( 'manage_network_options' );
+		if ( ! $locked && '' !== $path && ! PodPub_Storage::ensure_dir( $path ) ) {
 			add_settings_error( 'podpub_settings', 'podpub_writable', 'Saved, but the web server cannot write to that folder yet. Create it or change its permissions before adding podcasts.', 'warning' );
 		}
 
@@ -109,6 +110,13 @@ class PodPub_Admin {
 		if ( '' !== $geo_url && ! PodPub_Geo::valid_url( $geo_url ) ) {
 			add_settings_error( 'podpub_settings', 'podpub_geo_url', 'The location search address was not saved. It must start with https:// and have no spaces, query or other special characters. (Addresses on this server or a private network are refused by WordPress for safety.)', 'error' );
 			$geo_url = $old['geo_url'];
+		}
+
+		// On a WordPress network, only the network administrator may move the Podcast folder.
+		if ( function_exists( 'is_multisite' ) && is_multisite() && ! current_user_can( 'manage_network_options' ) && ( $path !== $old['storage_path'] || $url !== $old['storage_url'] ) ) {
+			add_settings_error( 'podpub_settings', 'podpub_network', 'On a WordPress network, only the network administrator can change the podcast folder or its public address. They were not changed.', 'error' );
+			$path = $old['storage_path'];
+			$url  = $old['storage_url'];
 		}
 
 		return array(
@@ -1671,6 +1679,8 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '<li>The podcast and episode ids (guids) are kept, so directories and apps see the same show.</li></ul>';
 		if ( ! empty( $r['target']['in_place'] ) ) {
 			echo '<p>The feed will be rewritten <strong>in place</strong> at <code>' . esc_html( $r['target']['url'] ) . '</code>, so its address does not change. A backup copy of the old file (.bak) is made first.</p>';
+		} elseif ( ! empty( $r['target']['not_plain'] ) ) {
+			echo '<p>The address leads to a file on this server that is not a plain feed file (a .xml or .rss file holding exactly this feed), for example a script that makes the feed. PodPublisher will <strong>not</strong> overwrite it. A new feed will be written in the Podcast folder; you will need to point listeners to the new address.</p>';
 		} else {
 			echo '<p>The feed cannot be rewritten where it is (it is on another site or the file is not writable). A new feed will be written in the Podcast folder; you will need to point listeners to the new address.</p>';
 		}
