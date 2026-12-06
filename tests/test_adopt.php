@@ -235,9 +235,44 @@ $ro = PodPub_Adopt::plan( PodPub_Adopt::load( $OLD ) );
 check( 'read-only old feed: not written in place (the report says so)', ! is_wp_error( $ro ) && ( posix_geteuid() === 0 || $ro['report']['target']['in_place'] === false ) );
 chmod( dirname( $OLD ), 0755 ); chmod( $OLD, 0644 );
 
+// A script that makes the feed is never overwritten or copied to .bak (audit finding 1).
+$PHPF = "$tmp/uploads/old/feed.php";
+file_put_contents( $PHPF, file_get_contents( $OLD ) );
+$GLOBALS['web']['https://example.com/wp-content/uploads/old/feed.php'] = $GLOBALS['web'][ $OLDURL ];
+$sp = PodPub_Adopt::plan( PodPub_Adopt::load( 'https://example.com/wp-content/uploads/old/feed.php' ) );
+check( 'script feed: not written in place, and the report says why', ! is_wp_error( $sp ) && $sp['report']['target']['in_place'] === false && $sp['report']['target']['not_plain'] === true );
+$before = file_get_contents( $PHPF );
+PodPub_Adopt::commit( PodPub_Adopt::load( 'https://example.com/wp-content/uploads/old/feed.php' ), $sp['report']['hash'] );
+check( 'script feed: file untouched and no .bak made', file_get_contents( $PHPF ) === $before && ! file_exists( "$PHPF.bak" ) );
+file_put_contents( "$tmp/uploads/old/other.xml", str_replace( '<rss', '<!-- changed -->' . "\n" . '<rss', file_get_contents( $OLD ) ) );
+check( 'plain .xml feed: still written in place', PodPub_Adopt::plan( PodPub_Adopt::load( $OLD ) )['report']['target']['in_place'] === true );
+
 // Deleting an adopted podcast does not delete the old feed file.
 $d = PodPub_Feeds::delete( $pid, true );
 check( 'delete: an adopted feed file outside the podcast folder is never deleted (a warning says so)', is_file( $OLD ) && (bool) array_filter( $d['warnings'], function ( $w ) { return false !== strpos( $w, 'was not deleted' ); } ) );
+
+// ---- 0.24.4 hardening (audit findings 6 and 7, smaller ideas) ----
+$pad = str_repeat( '<!-- ' . str_repeat( 'x', 100 ) . ' -->' . "\n", 300 ); // About 33,000 characters of comments.
+$late = '<?xml version="1.0"?>' . "\n" . $pad . '<!DOCTYPE rss [<!ENTITY a "b">]>' . "\n" . '<rss version="2.0"><channel><title>T</title></channel></rss>';
+check( 'finding 6: a DOCTYPE after 20,000 characters of comments is refused', is_wp_error( PodPub_Adopt::parse( $late ) ) );
+check( 'finding 6: UTF-16 text is refused', is_wp_error( PodPub_Adopt::parse( mb_convert_encoding( '<?xml version="1.0" encoding="UTF-16"?><rss version="2.0"><channel><title>T</title></channel></rss>', 'UTF-16LE', 'UTF-8' ) ) ) && is_wp_error( PodPub_Adopt::parse( "\xFF\xFE<\0r\0s\0s\0" ) ) );
+check( 'finding 6: a NUL byte in the text is refused', is_wp_error( PodPub_Adopt::parse( "<rss version=\"2.0\"><channel><title>T\0</title></channel></rss>" ) ) );
+check( 'finding 6: a normal feed still parses', ! is_wp_error( PodPub_Adopt::parse( $FIX ) ) );
+$b1 = array( 'dom' => PodPub_Adopt::parse( $FIX ), 'url' => 'https://elsewhere.example.org/c.xml', 'file' => '', 'source' => 'x', 'bytes' => 1, 'body' => $FIX );
+$b2 = $b1; $b2['body'] = $FIX . "\n<!-- edited after the preview -->";
+check( 'finding 7: the hash covers the feed text, not only counts', PodPub_Adopt::plan( $b1 )['report']['hash'] !== PodPub_Adopt::plan( $b2 )['report']['hash'] && PodPub_Adopt::plan( $b1 )['report']['hash'] === PodPub_Adopt::plan( $b1 )['report']['hash'] );
+// Redirect from https to plain http is refused; https to https is fine.
+class FakeResp { public $url; function __construct( $u ) { $this->url = $u; } }
+class FakeHttp { public $o; function __construct( $u ) { $this->o = new FakeResp( $u ); } function get_response_object() { return $this->o; } }
+check( 'redirect: https to http is refused', is_wp_error( PodPub_Adopt::check_redirect( array( 'code' => 200, 'http_response' => new FakeHttp( 'http://evil.example.org/f.xml' ) ), 'https://a.example.org/f.xml' ) ) );
+check( 'redirect: https to https is accepted', true === PodPub_Adopt::check_redirect( array( 'code' => 200, 'http_response' => new FakeHttp( 'https://b.example.org/f.xml' ) ), 'https://a.example.org/f.xml' ) );
+// Picture with too many pixels (a header only: 8000 x 8000).
+$ihdr = pack( 'N', 8000 ) . pack( 'N', 8000 ) . "\x08\x02\x00\x00\x00";
+$big  = "\x89PNG\r\n\x1a\n" . pack( 'N', 13 ) . 'IHDR' . $ihdr . pack( 'N', crc32( 'IHDR' . $ihdr ) );
+$bp   = put( "$tmp/big.png", $big );
+$bi   = PodPub_Details::inspect_image( $bp );
+check( 'pixel limit: an 8000 x 8000 picture is refused with a plain message', is_wp_error( $bi ) && false !== strpos( $bi->get_error_message(), 'too many pixels' ) );
+check( 'pixel limit: a normal picture still passes', ! is_wp_error( PodPub_Details::inspect_image( put( "$tmp/ok.png", $PNG ) ) ) );
 
 // Clean up.
 $it = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $tmp, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::CHILD_FIRST );

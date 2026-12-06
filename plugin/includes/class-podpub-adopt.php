@@ -70,6 +70,10 @@ class PodPub_Adopt {
 			if ( is_wp_error( $r ) ) {
 				return new WP_Error( 'podpub_adopt', 'The feed could not be fetched: ' . $r->get_error_message() );
 			}
+			$dg = self::check_redirect( $r, $source );
+			if ( is_wp_error( $dg ) ) {
+				return $dg;
+			}
 			$code = (int) wp_remote_retrieve_response_code( $r );
 			if ( $code < 200 || $code >= 300 ) {
 				return new WP_Error( 'podpub_adopt', 'The feed could not be fetched (the server answered ' . $code . ').' );
@@ -99,7 +103,31 @@ class PodPub_Adopt {
 		if ( is_wp_error( $dom ) ) {
 			return $dom;
 		}
-		return array( 'dom' => $dom, 'source' => $source, 'url' => $url, 'file' => $file, 'bytes' => strlen( $body ) );
+		return array( 'dom' => $dom, 'source' => $source, 'url' => $url, 'file' => $file, 'body' => $body, 'bytes' => strlen( $body ) );
+	}
+
+	/**
+	 * Refuse a response that ended on plain http after being asked for over https (a downgrade by redirect).
+	 *
+	 * @param array|WP_Error $r Response of wp_safe_remote_get.
+	 * @param string         $requested The address asked for.
+	 * @return true|WP_Error
+	 */
+	public static function check_redirect( $r, $requested ) {
+		if ( is_wp_error( $r ) || 0 !== stripos( (string) $requested, 'https://' ) ) {
+			return true;
+		}
+		$final = '';
+		if ( isset( $r['http_response'] ) && is_object( $r['http_response'] ) && method_exists( $r['http_response'], 'get_response_object' ) ) {
+			$o = $r['http_response']->get_response_object();
+			if ( is_object( $o ) && isset( $o->url ) ) {
+				$final = (string) $o->url;
+			}
+		}
+		if ( '' !== $final && 0 !== stripos( $final, 'https://' ) ) {
+			return new WP_Error( 'podpub_adopt', 'The address redirected to a plain http address, which is refused for safety.' );
+		}
+		return true;
 	}
 
 	/**
@@ -111,8 +139,14 @@ class PodPub_Adopt {
 	 */
 	public static function parse( $xml ) {
 		$xml = (string) $xml;
-		if ( preg_match( '/<!DOCTYPE|<!ENTITY/i', substr( $xml, 0, 20000 ) ) ) {
-			return new WP_Error( 'podpub_adopt', 'This feed has a DOCTYPE or entity definition, which is refused for safety.' );
+		// Feeds are UTF-8 in practice. Other encodings (UTF-16/32, NUL bytes) can hide a DOCTYPE from a text check.
+		if ( false !== strpos( $xml, "\0" ) || preg_match( '/^(\xFF\xFE|\xFE\xFF)/', $xml ) ) {
+			return new WP_Error( 'podpub_adopt', 'This feed is not plain UTF-8 text, so it cannot be adopted. Save it as UTF-8 first.' );
+		}
+		$refused = new WP_Error( 'podpub_adopt', 'This feed has a DOCTYPE or entity definition, which is refused for safety.' );
+		// First filter: the whole text, not only the start.
+		if ( preg_match( '/<!DOCTYPE|<!ENTITY/i', $xml ) ) {
+			return $refused;
 		}
 		$prev = libxml_use_internal_errors( true );
 		$dom  = new DOMDocument();
@@ -121,6 +155,15 @@ class PodPub_Adopt {
 		libxml_use_internal_errors( $prev );
 		if ( ! $ok || ! $dom->documentElement ) {
 			return new WP_Error( 'podpub_adopt', 'That is not a readable XML feed.' );
+		}
+		// Second filter: what the parser actually found.
+		if ( $dom->doctype ) {
+			return $refused;
+		}
+		foreach ( $dom->childNodes as $n ) {
+			if ( XML_DOCUMENT_TYPE_NODE === $n->nodeType ) {
+				return $refused;
+			}
 		}
 		$root = $dom->documentElement;
 		if ( 'rss' !== $root->localName || ! $root->getElementsByTagName( 'channel' )->length ) {
@@ -755,18 +798,35 @@ class PodPub_Adopt {
 
 	/**
 	 * Where the adopted feed will be written: back over the old file (and at the old
-	 * address) when it is on this server and can be written, otherwise in the new
-	 * podcast's own folder.
+	 * address) when that is a plain feed file on this server that can be written,
+	 * otherwise in the new podcast's own folder.
+	 *
+	 * A "plain feed file" ends in .xml or .rss and holds exactly the feed that was
+	 * read. Anything else (above all a script that produces the feed) is never
+	 * overwritten or copied to a .bak, which could publish its source code.
 	 *
 	 * @param array $loaded Result of load().
-	 * @return array { in_place: bool, file: string, url: string }
+	 * @return array { in_place: bool, file: string, url: string, not_plain: bool }
 	 */
 	public static function target( $loaded ) {
 		$file = $loaded['file'];
-		if ( '' !== $file && '' !== $loaded['url'] && is_writable( $file ) && is_writable( dirname( $file ) ) ) {
-			return array( 'in_place' => true, 'file' => $file, 'url' => $loaded['url'] );
+		$no   = array( 'in_place' => false, 'file' => '', 'url' => '', 'not_plain' => false );
+		if ( '' === $file || '' === $loaded['url'] ) {
+			return $no;
 		}
-		return array( 'in_place' => false, 'file' => '', 'url' => '' );
+		if ( ! self::is_plain_feed_file( $file, $loaded['body'] ) ) {
+			$no['not_plain'] = true;
+			return $no;
+		}
+		if ( ! is_writable( $file ) || ! is_writable( dirname( $file ) ) ) {
+			return $no;
+		}
+		return array( 'in_place' => true, 'file' => $file, 'url' => $loaded['url'], 'not_plain' => false );
+	}
+
+	private static function is_plain_feed_file( $file, $body ) {
+		$ext = strtolower( (string) pathinfo( $file, PATHINFO_EXTENSION ) );
+		return in_array( $ext, array( 'xml', 'rss' ), true ) && @file_get_contents( $file ) === $body; // phpcs:ignore WordPress.PHP.NoSilencedErrors
 	}
 
 	/**
@@ -851,7 +911,7 @@ class PodPub_Adopt {
 		$new  = self::parse( $xml );
 		$lost = is_wp_error( $new ) ? array() : self::lost( $loaded['dom'], $new );
 
-		$sig    = array( $problems, array_map( function ( $l ) { return array( $l['label'], $l['old'], $l['new'] ); }, $lost ), $target['in_place'], count( $episodes ), $pub, $draft );
+		$sig    = array( $problems, array_map( function ( $l ) { return array( $l['label'], $l['old'], $l['new'] ); }, $lost ), $target['in_place'], count( $episodes ), $pub, $draft, isset( $loaded['body'] ) ? sha1( (string) $loaded['body'] ) : '' );
 		$report = array(
 			'title'     => $m['title'],
 			'episodes'  => count( $m['episodes'] ),
@@ -979,7 +1039,7 @@ class PodPub_Adopt {
 			return null;
 		}
 		$r = wp_safe_remote_get( $url, array( 'timeout' => 15, 'redirection' => 3, 'limit_response_size' => PodPub_Details::MAX_IMAGE_BYTES + 1 ) );
-		if ( is_wp_error( $r ) || (int) wp_remote_retrieve_response_code( $r ) < 200 || (int) wp_remote_retrieve_response_code( $r ) >= 300 ) {
+		if ( is_wp_error( $r ) || is_wp_error( self::check_redirect( $r, $url ) ) || (int) wp_remote_retrieve_response_code( $r ) < 200 || (int) wp_remote_retrieve_response_code( $r ) >= 300 ) {
 			$warnings[] = $label . ': the picture could not be fetched, so it was not kept (' . $url . ').';
 			return null;
 		}

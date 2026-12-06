@@ -19,6 +19,9 @@ class PodPub_Storage {
 
 	const MAX_NAME = 60;
 
+	/** Hidden file in each podcast folder that says which podcast the folder belongs to. */
+	const MARKER = '.podpublisher';
+
 	/**
 	 * Turn any text into a safe folder/file name: spaces become _, accents are
 	 * removed, "&" becomes "and", everything else outside A-Z a-z 0-9 _ - is dropped.

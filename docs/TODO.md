@@ -13,4 +13,3 @@ Wording is the owner's. Completed items are removed from this list (the history 
 
 
 ## New (2026-11-26, evening)
-

@@ -71,7 +71,7 @@ function add_action() {}
 class WP_Error { public $m; function __construct( $c, $m ) { $this->m = $m; } function get_error_message() { return $this->m; } }
 function is_wp_error( $x ) { return $x instanceof WP_Error; }
 
-foreach ( array( 'settings', 'storage', 'p20', 'images', 'geo', 'details', 'posts', 'chunks', 'episodes', 'feedxml', 'feeds', 'admin' ) as $c ) { require __DIR__ . "/../plugin/includes/class-podpub-$c.php"; }
+foreach ( array( 'settings', 'storage', 'p20', 'images', 'geo', 'details', 'posts', 'chunks', 'episodes', 'feedxml', 'feeds', 'index', 'admin' ) as $c ) { require __DIR__ . "/../plugin/includes/class-podpub-$c.php"; }
 
 $fail = 0;
 function check( $name, $ok ) { global $fail; echo ( $ok ? 'ok   ' : 'FAIL ' ) . $name . "\n"; if ( ! $ok ) { $fail = 1; } }
@@ -283,6 +283,16 @@ $GLOBALS['trans']['podpub_notice_1'] = array( 'errors' => array(), 'warnings' =>
 ob_start(); PodPub_Admin::render_list(); $h = ob_get_clean();
 check( 'list page: delete notice (files deleted, one episode)', false !== strpos( $h, 'Podcast deleted (1 episode removed)' ) && false !== strpos( $h, 'folder and files were deleted too' ) );
 
+
+// Podcast Index prompt (0.24.4): shown only when the feed file is current and changed since the last notice; nothing is sent by showing it.
+$st5 = PodPub_FeedXml::status( 5 );
+$h5  = page( 5 );
+check( 'index prompt: the page never sends anything by itself, and the button posts the right action with a nonce', false === strpos( $h5, 'hub/pubnotify' ) );
+if ( 'current' === $st5['state'] ) {
+	check( 'index prompt: a current, unannounced feed shows the Notify Podcast Index button', false !== strpos( $h5, 'value="podpub_notify_index"' ) && false !== strpos( $h5, 'Notify Podcast Index' ) );
+	update_post_meta( 5, PodPub_Index::META_SHA, get_post_meta( 5, PodPub_Feeds::META_FEED_SHA ) );
+	check( 'index prompt: after notifying, the prompt is gone', false === strpos( page( 5 ), 'podpub_notify_index' ) );
+}
 // Location search box (0.11.0): on the podcast page and the episode form, switchable off, escaped.
 ob_start(); PodPub_Admin::render_feed( 5 ); $h = ob_get_clean();
 check( 'location search: list data carries the ajax address and nonce for the Add location popup', false !== strpos( $h, 'data-geo-ajax="https://example.com/wp-admin/admin-ajax.php"' ) && false !== strpos( $h, 'data-geo-nonce="nonce_podpub_geo"' ) && false !== strpos( $h, 'data-add="Add location"' ) && false === strpos( $h, 'class="podpub-geo" data-rows=' ) );

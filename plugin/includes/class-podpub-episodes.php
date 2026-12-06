@@ -451,7 +451,35 @@ class PodPub_Episodes {
 		if ( filesize( $path ) > 5242880 ) {
 			return new WP_Error( 'podpub_transcript', 'The transcript is too large (the limit is 5 MB).' );
 		}
+		if ( 'html' === $ext && ! self::clean_html_file( $path ) ) {
+			return new WP_Error( 'podpub_transcript', 'The HTML transcript has no readable text once scripts and unsafe parts are removed.' );
+		}
 		return array( 'ext' => $ext, 'type' => self::transcript_exts()[ $ext ] );
+	}
+
+	/**
+	 * Clean an HTML transcript file in place: only plain text formatting, headings, lists, time tags and
+	 * http, https and mailto links stay. Scripts, styles, forms, event attributes and the like are removed.
+	 *
+	 * @param string $path File to clean.
+	 * @return bool False when the file could not be read or written, or nothing is left.
+	 */
+	public static function clean_html_file( $path ) {
+		$raw = is_file( $path ) ? @file_get_contents( $path ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		if ( false === $raw ) {
+			return false;
+		}
+		$raw     = preg_replace( '#<(script|style|iframe|object|embed)\b[^>]*>.*?</\1\s*>#is', '', $raw );
+		$allowed = array(
+			'a' => array( 'href' => true, 'title' => true ), 'b' => array(), 'strong' => array(), 'i' => array(), 'em' => array(), 'br' => array(), 'p' => array(),
+			'ul' => array(), 'ol' => array(), 'li' => array(), 'h1' => array(), 'h2' => array(), 'h3' => array(), 'h4' => array(), 'blockquote' => array(),
+			'span' => array(), 'div' => array(), 'time' => array(), 'cite' => array(),
+		);
+		$clean = trim( wp_kses( $raw, $allowed, array( 'http', 'https', 'mailto' ) ) );
+		if ( '' === trim( wp_strip_all_tags( $clean ) ) ) {
+			return false;
+		}
+		return false !== @file_put_contents( $path, $clean ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 	}
 
 	/**
@@ -894,6 +922,10 @@ class PodPub_Episodes {
 				$tname             = '';
 			}
 		}
+		if ( '' !== $tname && 'html' === strtolower( pathinfo( $tname, PATHINFO_EXTENSION ) ) && ! self::clean_html_file( $folder . '/' . $tname ) ) {
+			$out['warnings'][] = 'The HTML transcript could not be made safe (it has no readable text once scripts and unsafe parts are removed), so it was not added.';
+			$tname             = '';
+		}
 		if ( '' !== $tname ) {
 			if ( count( $data['transcripts'] ) >= PodPub_P20::MAX_TRANSCRIPTS ) {
 				$out['warnings'][] = 'The transcript file is in the episode folder but was not added to the list (at most ' . PodPub_P20::MAX_TRANSCRIPTS . ' transcripts).';
@@ -1018,7 +1050,12 @@ class PodPub_Episodes {
 		$pdir   = PodPub_Feeds::dir_name( $podcast_id );
 		// Only a folder whose name is exactly a safe name, inside this podcast's folder.
 		if ( '' !== $ep_dir && $ep_dir === PodPub_Storage::slug( $ep_dir, '' ) && '' !== $pdir ) {
-			PodPub_Storage::remove_tree( PodPub_Storage::base_path() . '/' . $pdir . '/' . $ep_dir );
+			$path = PodPub_Storage::base_path() . '/' . $pdir . '/' . $ep_dir;
+			if ( PodPub_Feeds::owns_folder( $podcast_id ) ) {
+				PodPub_Storage::remove_tree( $path );
+			} elseif ( is_dir( $path ) ) {
+				$out['warnings'][] = 'The episode was removed, but its files were not deleted: PodPublisher could not confirm that ' . $path . ' belongs to this podcast. Check it, and delete it by hand if it is the right one.';
+			}
 		}
 		if ( $delete_post ) {
 			PodPub_Posts::trash_for_episode( $id );

@@ -64,6 +64,9 @@ class PodPub_Chunks {
 		if ( ! is_file( $d . '/index.html' ) ) {
 			@file_put_contents( $d . '/index.html', '' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		}
+		if ( ! is_file( $d . '/index.php' ) ) { // For servers that ignore .htaccess (nginx): no listing, nothing to run.
+			@file_put_contents( $d . '/index.php', "<?php\n// Silence is golden.\n" ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
 		if ( ! is_file( $d . '/.htaccess' ) ) {
 			@file_put_contents( $d . '/.htaccess', "Require all denied\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n" ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		}
