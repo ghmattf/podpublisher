@@ -28,6 +28,7 @@ class PodPub_Admin {
 		add_action( 'admin_post_podpub_save_posts', array( __CLASS__, 'handle_save_posts' ) );
 		add_action( 'admin_post_podpub_delete_episode', array( __CLASS__, 'handle_delete_episode' ) );
 		add_action( 'admin_post_podpub_delete_podcast', array( __CLASS__, 'handle_delete_podcast' ) );
+		add_action( 'admin_post_podpub_notify_index', array( __CLASS__, 'handle_notify_index' ) );
 		add_action( 'admin_post_podpub_write_feed_anyway', array( __CLASS__, 'handle_write_feed_anyway' ) );
 		add_action( 'admin_post_podpub_adopt_confirm', array( __CLASS__, 'handle_adopt_confirm' ) );
 		add_action( 'wp_ajax_podpub_chunk', array( __CLASS__, 'handle_chunk' ) );
@@ -1714,6 +1715,31 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 	}
 
 	/**
+	 * "Notify Podcast Index": only when the owner presses the button.
+	 */
+	public static function handle_notify_index() {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( esc_html__( 'You do not have permission to do that.', 'podpublisher' ), 403 );
+		}
+		check_admin_referer( 'podpub_notify_index' );
+		$pid    = isset( $_POST['podpub_id'] ) ? (int) $_POST['podpub_id'] : 0;
+		$result = array( 'errors' => array(), 'warnings' => array(), 'written' => false, 'index' => '' );
+		if ( ! PodPub_Feeds::get( $pid ) ) {
+			$result['errors'][] = 'This podcast was not found.';
+		} else {
+			$n = PodPub_Index::notify( $pid );
+			if ( is_wp_error( $n ) ) {
+				$result['index_error'] = $n->get_error_message();
+			} else {
+				$result['index'] = $n['message'];
+			}
+		}
+		set_transient( 'podpub_notice_' . get_current_user_id(), $result, 120 );
+		wp_safe_redirect( self::feed_page_url( $pid ) );
+		exit;
+	}
+
+	/**
 	 * "Write feed anyway": the owner has read what would be lost. Back up the file, then write.
 	 */
 	public static function handle_write_feed_anyway() {
@@ -1788,7 +1814,16 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		$notice = get_transient( $key );
 		if ( is_array( $notice ) ) {
 			delete_transient( $key );
-			if ( ! empty( $notice['errors'] ) ) {
+			if ( ! empty( $notice['index'] ) ) {
+				echo '<div class="notice notice-success"><p>' . esc_html( $notice['index'] ) . '</p></div>';
+			}
+			if ( ! empty( $notice['index_error'] ) ) {
+				echo '<div class="notice notice-error"><p>' . esc_html( $notice['index_error'] ) . '</p></div>';
+			}
+			if ( ! empty( $notice['index'] ) || ! empty( $notice['index_error'] ) ) {
+				// The Podcast Index result is shown above; nothing else was saved.
+				$notice = array_merge( $notice, array( 'warnings' => array() ) );
+			} elseif ( ! empty( $notice['errors'] ) ) {
 				echo '<div class="notice notice-error"><p>Nothing was saved:</p><ul>';
 				foreach ( $notice['errors'] as $m ) {
 					echo '<li>' . esc_html( $m ) . '</li>';
@@ -1819,6 +1854,14 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			echo '</form><p></p></div>';
 		} elseif ( 'pending' === $st['state'] || 'unwritten' === $st['state'] ) {
 			echo '<div class="notice notice-info"><p>' . esc_html( $st['message'] ) . ( isset( $_GET['episode'] ) ? ' <a href="' . esc_url( self::feed_page_url( $id ) ) . '">Go to the podcast page</a>' : '' ) . '</p></div>';
+		}
+
+		if ( 'current' === $st['state'] && PodPub_Index::needs_notice( $id ) ) {
+			echo '<div class="notice notice-info"><p>The feed has changed since Podcast Index was last told. Podcast Index reads feeds on its own schedule; you can ask it to read this one again now. Nothing is sent unless you press the button. (A feed Podcast Index does not know yet has to be added once at podcastindex.org/add.)</p>';
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="podpub_notify_index"><input type="hidden" name="podpub_id" value="' . (int) $id . '">';
+			wp_nonce_field( 'podpub_notify_index' );
+			submit_button( 'Notify Podcast Index', 'secondary', 'submit', false );
+			echo '</form><p></p></div>';
 		}
 
 		$which = isset( $_GET['episode'] ) ? sanitize_text_field( wp_unslash( $_GET['episode'] ) ) : '';

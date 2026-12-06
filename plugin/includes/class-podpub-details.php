@@ -15,6 +15,7 @@ class PodPub_Details {
 	const META            = '_podpub_details';
 	const MAX_DESCRIPTION = 4000;
 	const MAX_IMAGE_BYTES = 10485760; // 10 MB.
+	const MAX_IMAGE_PIXELS = 36000000; // Width x height, so a small file cannot unpack to a huge picture.
 
 	/**
 	 * Languages offered (RSS language codes).
@@ -215,6 +216,9 @@ class PodPub_Details {
 		$info = @getimagesize( $path );
 		if ( ! $info ) {
 			return new WP_Error( 'podpub_image', 'The file is not a picture. Use a JPEG, PNG or GIF image.' );
+		}
+		if ( (int) $info[0] * (int) $info[1] > self::MAX_IMAGE_PIXELS ) {
+			return new WP_Error( 'podpub_image', 'The picture has too many pixels (' . $info[0] . ' x ' . $info[1] . '; the limit is about 36 million, for example 6000 x 6000).' );
 		}
 		$types = array(
 			IMAGETYPE_JPEG => 'jpg',

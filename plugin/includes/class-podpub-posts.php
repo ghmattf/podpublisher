@@ -191,7 +191,7 @@ class PodPub_Posts {
 			'post_type'     => 'post',
 			'post_status'   => 'publish',
 			'post_title'    => $ep->post_title,
-			'post_content'  => $content,
+			'post_content'  => self::neutralise_shortcodes( $content ),
 			'post_date'     => wp_date( 'Y-m-d H:i:s', (int) $d['published'] ),
 			'post_date_gmt' => gmdate( 'Y-m-d H:i:s', (int) $d['published'] ),
 		);
@@ -295,7 +295,7 @@ class PodPub_Posts {
 			'post_type'    => 'page',
 			'post_status'  => 'publish',
 			'post_title'   => $feed->post_title,
-			'post_content' => self::page_content( $podcast_id ),
+			'post_content' => self::neutralise_shortcodes( self::page_content( $podcast_id ) ),
 		);
 		if ( $exists ) {
 			$args['ID'] = $s['page_id'];
@@ -335,6 +335,18 @@ class PodPub_Posts {
 		}
 		$u = get_permalink( $s['page_id'] );
 		return is_string( $u ) ? $u : '';
+	}
+
+	/**
+	 * Stop WordPress shortcodes in show notes from running: square brackets become HTML codes, so
+	 * text such as [gallery] shows as written. (Shows on the page the same; only the owner editing the
+	 * post in WordPress can add a real shortcode.)
+	 *
+	 * @param string $html Post content.
+	 * @return string
+	 */
+	public static function neutralise_shortcodes( $html ) {
+		return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), (string) $html );
 	}
 
 	/**

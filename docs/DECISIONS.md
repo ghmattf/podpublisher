@@ -113,7 +113,7 @@ What sovereignfeeds.com offers, from its site (2026-11-20): create a feed (requi
 - B. **Done in 0.5.0.** Episodes: list, add episode (creates its folder), upload the audio file, show notes, publish date, duration; episodes appear in the feed.
 - C. **Done in 0.7.0.** Podcasting 2.0 tags: funding, location, cast (person), value block and time splits, block, podroll, license.
 - D. **Done in 0.8.0 and 0.9.0** (decisions 39-46 and 48-58): chapters, transcripts, soundbites, alternate files, comments, complete, locked, txt, picture sizes, trailer, live items, episode extras.
-- F. Podcast Index: tell Podcast Index when a feed is updated, using its keyless pubnotify (owner suggestion, 2026-12-06; not built). Podping: not decided.
+- F. Podcast Index pubnotify. **Done in 0.24.4** (decision 102). Podping: not decided.
 - H. Live items. **Done in 0.9.0.**
 
 ## Open items
@@ -155,3 +155,14 @@ What sovereignfeeds.com offers, from its site (2026-11-20): create a feed (requi
 99. **Security audit follow-up (2026-12-06).** Fixes for the remaining findings are planned but not built; one finding is on hold at the owner's request. Details are not kept in this public repo. Next: build the planned fixes when the owner approves.
 
 100. **Scope tidy-up (2026-12-06).** Favourites, live value-block updating, the raw XML editor and a separate import are removed from the project (they are no longer listed anywhere). Scheduling is on hold. Chunk F is now Podcast Index pubnotify only, not yet built. Not ready for 1.0.
+
+101. **Security fixes from the audit (0.24.4).**
+- *HTML transcripts:* an uploaded or folder-picked `.html` transcript is cleaned in place (scripts, styles, iframes, event attributes and non-http(s)/mailto links removed; headings, paragraphs, lists, links, time and similar tags stay). A file with no text left is refused (upload) or not added (folder pick, with a warning). Other transcript types are untouched.
+- *Shortcodes:* `[` and `]` in show notes, and in the podcast page, become HTML codes when the post or page is made, so `[gallery]` and similar show as text. A real shortcode can only be added by editing the post in WordPress.
+- *Adopting a feed:* the DOCTYPE/entity check covers the whole text, then the parsed document must have no DOCTYPE; UTF-16 and NUL bytes are refused. The confirmation hash now includes a hash of the feed text, so a feed edited between the check and the confirm is refused. A redirect from https to plain http is refused (feed and pictures).
+- *Pictures:* more than 36 million pixels (for example over 6000 x 6000) is refused.
+- *Chunk staging folder:* also gets an `index.php` stub for servers that ignore `.htaccess` (nginx).
+- *Release workflow:* `actions/checkout` is pinned to the commit of v4.3.1.
+- Not checked: the real `wp_kses` (tests use a stand-in), nginx, and the redirect check against a real redirecting server. Finding 4 (draft visibility) stays on hold.
+
+102. **Podcast Index pubnotify (0.24.4, chunk F, TODO 54).** `PodPub_Index`. Pressing **Notify Podcast Index** on the podcast page sends one keyless request to `https://api.podcastindex.org/api/1.0/hub/pubnotify?url=<feed address>` (address confirmed from Podcast Index's API description, 2026-12-06). Nothing is ever sent without the button. The plugin only prompts: when the feed file is current and has changed since the last notice (the feed's fingerprint is compared with the one saved at the last notice), the podcast page shows an info notice with the button. After a successful notice the time and fingerprint are saved. It needs an https feed address and a written feed file. It asks Podcast Index to re-read a feed it already holds; a feed Podcast Index does not know is not added by this (add it once at podcastindex.org/add; the notice says so). Not checked against the live service. Podping is not built.
