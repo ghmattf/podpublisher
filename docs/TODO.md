@@ -13,7 +13,3 @@ Wording is the owner's. Completed items are removed from this list (the history 
 
 
 ## New (2026-11-26, evening)
-
-## New (2026-12-07)
-
-54. Adopt: a feed fetched through Cloudflare has the owner email replaced by "[email protected]"; decode it (data-cfemail) and say so.

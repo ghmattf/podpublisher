@@ -274,6 +274,18 @@ $bi   = PodPub_Details::inspect_image( $bp );
 check( 'pixel limit: an 8000 x 8000 picture is refused with a plain message', is_wp_error( $bi ) && false !== strpos( $bi->get_error_message(), 'too many pixels' ) );
 check( 'pixel limit: a normal picture still passes', ! is_wp_error( PodPub_Details::inspect_image( put( "$tmp/ok.png", $PNG ) ) ) );
 
+// ---- 0.24.5: Cloudflare hides email addresses in a fetched feed ----
+$cfx = '<?xml version="1.0"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>T</title><description>D</description><itunes:owner><itunes:email>' . "\n" . '<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="e489859090a4819c8589948881ca8b9683">[email&#160;protected]</a>' . "\n" . '</itunes:email><itunes:name>Matt</itunes:name></itunes:owner></channel></rss>';
+$cfd = PodPub_Adopt::parse( $cfx );
+$cfm = PodPub_Adopt::model( $cfd );
+check( 'cloudflare: the hidden owner email is decoded', ! is_wp_error( $cfd ) && 'matt@example.org' === $cfm['details_in']['owner_email'] );
+check( 'cloudflare: no leftover "[email protected]" problem', ! array_filter( $cfm['problems'], function ( $p ) { return false !== strpos( $p, 'does not look right' ); } ) );
+$cfp = PodPub_Adopt::plan( array( 'dom' => $cfd, 'url' => 'https://elsewhere.example.org/c.xml', 'file' => '', 'source' => 'x', 'bytes' => 1, 'body' => $cfx ) );
+check( 'cloudflare: the report says Cloudflare hid the address and it was restored', ! is_wp_error( $cfp ) && has_problem( $cfp['report'], 'Cloudflare had hidden 1 email address' ) );
+$cfbad = str_replace( 'e489859090a4819c8589948881ca8b9683', 'zz', $cfx );
+$cfbm = PodPub_Adopt::model( PodPub_Adopt::parse( $cfbad ) );
+check( 'cloudflare: a broken code is left alone and still reported as not right', '' === $cfbm['details_in']['owner_email'] && (bool) array_filter( $cfbm['problems'], function ( $p ) { return false !== strpos( $p, 'does not look right' ); } ) );
+
 // Clean up.
 $it = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $tmp, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::CHILD_FIRST );
 foreach ( $it as $f ) { ( $f->isDir() && ! $f->isLink() ) ? rmdir( $f ) : unlink( $f ); }
