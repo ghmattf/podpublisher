@@ -131,6 +131,44 @@ class PodPub_Adopt {
 	}
 
 	/**
+	 * Cloudflare's "Email Address Obfuscation" rewrites addresses in a fetched feed into
+	 * <a class="__cf_email__" data-cfemail="HEX">[email protected]</a>. Put the real address back as text.
+	 * The code is a hex string: the first byte is a key, each later byte is the key XOR a letter.
+	 *
+	 * @param DOMDocument $dom Parsed feed (changed in place).
+	 * @return int How many addresses were restored.
+	 */
+	public static function decode_cloudflare( $dom ) {
+		$xp    = new DOMXPath( $dom );
+		$nodes = $xp->query( '//*[@data-cfemail]' );
+		$n     = 0;
+		if ( ! $nodes ) {
+			return 0;
+		}
+		$list = array();
+		foreach ( $nodes as $node ) {
+			$list[] = $node;
+		}
+		foreach ( $list as $node ) {
+			$hex = $node->getAttribute( 'data-cfemail' );
+			if ( ! preg_match( '/^([0-9a-f]{2})((?:[0-9a-f]{2})+)$/i', $hex, $m ) ) {
+				continue;
+			}
+			$key  = hexdec( $m[1] );
+			$mail = '';
+			foreach ( str_split( $m[2], 2 ) as $b ) {
+				$mail .= chr( hexdec( $b ) ^ $key );
+			}
+			if ( ! $node->parentNode || ! preg_match( '/^[^\s<>@]+@[^\s<>@]+$/', $mail ) ) {
+				continue;
+			}
+			$node->parentNode->replaceChild( $dom->createTextNode( $mail ), $node );
+			$n++;
+		}
+		return $n;
+	}
+
+	/**
 	 * Parse feed text. A DOCTYPE is refused (it is how XML bombs and file-reading tricks are done),
 	 * nothing is fetched while parsing, and only an RSS feed with a channel is accepted.
 	 *
@@ -156,6 +194,7 @@ class PodPub_Adopt {
 		if ( ! $ok || ! $dom->documentElement ) {
 			return new WP_Error( 'podpub_adopt', 'That is not a readable XML feed.' );
 		}
+		self::decode_cloudflare( $dom );
 		// Second filter: what the parser actually found.
 		if ( $dom->doctype ) {
 			return $refused;
@@ -838,6 +877,10 @@ class PodPub_Adopt {
 	public static function plan( $loaded ) {
 		$m        = self::model( $loaded['dom'] );
 		$problems = $m['problems'];
+		$cf       = isset( $loaded['body'] ) ? substr_count( (string) $loaded['body'], 'data-cfemail=' ) : 0;
+		if ( $cf > 0 ) {
+			array_unshift( $problems, 'Cloudflare had hidden ' . $cf . ' email address' . ( 1 === $cf ? '' : 'es' ) . ' in this feed (shown as "[email protected]"). They were restored from Cloudflare\'s hidden code. Check the owner email below.' );
+		}
 		$target   = self::target( $loaded );
 		if ( ! $target['in_place'] && '' === PodPub_Storage::base_url() ) {
 			return new WP_Error( 'podpub_adopt', 'Set the public address of the files in PodPublisher Settings first: the feed needs it to write audio and picture addresses.' );
