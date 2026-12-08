@@ -190,3 +190,5 @@ What sovereignfeeds.com offers, from its site (2026-11-20): create a feed (requi
 - PodPublisher never deletes an adopted folder: deleting the podcast or an episode only warns. `owns_folder()` is false for a custom root.
 - The plugin version is shown at the top of the All podcasts and Settings pages.
 - Not checked: a real WordPress and real servers; permissions of the web server user in the adopted folder.
+
+107. **Cloudflare message names the address (0.26.2).** The adopt report line about Cloudflare-hidden addresses now lists the restored address(es) (up to five, then "and N more") instead of saying "check the owner email below".

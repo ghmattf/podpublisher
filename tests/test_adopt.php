@@ -283,6 +283,7 @@ check( 'cloudflare: the hidden owner email is decoded', ! is_wp_error( $cfd ) &&
 check( 'cloudflare: no leftover "[email protected]" problem', ! array_filter( $cfm['problems'], function ( $p ) { return false !== strpos( $p, 'does not look right' ); } ) );
 $cfp = PodPub_Adopt::plan( array( 'dom' => $cfd, 'url' => 'https://elsewhere.example.org/c.xml', 'file' => '', 'source' => 'x', 'bytes' => 1, 'body' => $cfx ) );
 check( 'cloudflare: the report says Cloudflare hid the address and it was restored', ! is_wp_error( $cfp ) && has_problem( $cfp['report'], 'Cloudflare had hidden 1 email address' ) );
+check( 'cloudflare: the message names the restored address instead of pointing elsewhere', has_problem( $cfp['report'], ': matt@example.org.' ) && ! has_problem( $cfp['report'], 'Check the owner email below' ) );
 $cfbad = str_replace( 'e489859090a4819c8589948881ca8b9683', 'zz', $cfx );
 $cfbm = PodPub_Adopt::model( PodPub_Adopt::parse( $cfbad ) );
 check( 'cloudflare: a broken code is left alone and still reported as not right', '' === $cfbm['details_in']['owner_email'] && (bool) array_filter( $cfbm['problems'], function ( $p ) { return false !== strpos( $p, 'does not look right' ); } ) );
