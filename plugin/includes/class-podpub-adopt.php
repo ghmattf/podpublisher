@@ -414,7 +414,13 @@ class PodPub_Adopt {
 			$in['value_suggested'] = self::at( $v, 'suggested' );
 			foreach ( self::kids( $v, 'podcast', 'valueRecipient' ) as $r ) {
 				if ( 'node' === strtolower( self::at( $r, 'type' ) ) ) {
-					continue; // Keysend (decision 47): not kept.
+					// Keysend (node) recipient: kept as it is when well formed (decision 104); only its split can be changed later.
+					$node = array( 'name' => self::at( $r, 'name' ), 'type' => 'node', 'address' => self::at( $r, 'address' ), 'split' => self::at( $r, 'split' ), 'fee' => self::yes( self::at( $r, 'fee' ) ), 'customKey' => self::at( $r, 'customKey' ), 'customValue' => self::at( $r, 'customValue' ) );
+					if ( PodPub_P20::valid_node( $node ) ) {
+						$node['ref']                = PodPub_P20::node_ref( $node );
+						$in['node_recipients'][]    = $node;
+					}
+					continue;
 				}
 				$in['recipients'][] = array( 'name' => self::at( $r, 'name' ), 'address' => self::at( $r, 'address' ), 'split' => self::at( $r, 'split' ), 'fee' => self::yes( self::at( $r, 'fee' ) ) ? '1' : '' );
 			}
@@ -487,6 +493,28 @@ class PodPub_Adopt {
 				$prob[] = 'The category "' . self::at( $ic, 'text' ) . '" is not one of the 19 categories PodPublisher offers; it will be left empty.';
 			}
 		}
+		$conf = array();
+		// The old RSS <category> tag: used when itunes:category gives nothing, offered as a choice when it disagrees.
+		$altcat = '';
+		foreach ( self::kids( $ch, 'rss', 'category' ) as $oc ) {
+			foreach ( PodPub_Details::categories() as $c ) {
+				if ( '' !== trim( self::txt( $oc ) ) && 0 === strcasecmp( $c, trim( self::txt( $oc ) ) ) ) {
+					$altcat = $c;
+					break 2;
+				}
+			}
+		}
+		if ( '' !== $altcat ) {
+			if ( '' === $cat ) {
+				$cat = $altcat;
+			} elseif ( $altcat !== $cat ) {
+				$conf[] = array( 'key' => 'category', 'label' => 'Category (itunes:category and the old category tag disagree)', 'new' => $cat, 'old' => $altcat );
+			}
+		}
+		$chsum = self::plain( self::ftxt( $ch, 'itunes', 'summary' ) );
+		if ( '' !== $chsum && '' !== trim( self::ftxt( $ch, 'rss', 'description' ) ) && self::squash( $chsum ) !== self::squash( $dplain ) ) {
+			$conf[] = array( 'key' => 'description', 'label' => 'Description (the description and itunes:summary disagree)', 'new' => $dplain, 'old' => $chsum );
+		}
 		$expl = self::explicit_of( self::ftxt( $ch, 'itunes', 'explicit' ) );
 		if ( '' === $expl ) {
 			$prob[] = 'The feed does not say whether it is explicit; it will be set to No (PodPublisher needs a yes or no).';
@@ -505,13 +533,36 @@ class PodPub_Adopt {
 			$omail = $mm[1];
 			$oname = '' !== $oname ? $oname : ( isset( $mm[2] ) ? trim( $mm[2] ) : '' );
 		}
+		// managingEditor is the old way to give the owner: "email (name)", or just a name.
+		$me_mail = '';
+		$me_name = '';
+		if ( '' !== $me ) {
+			if ( preg_match( '/^([^\s()]+@[^\s()]+)(?:\s*\((.*)\))?$/', $me, $mm ) ) {
+				$me_mail = $mm[1];
+				$me_name = isset( $mm[2] ) ? trim( $mm[2] ) : '';
+			} elseif ( false === strpos( $me, '@' ) ) {
+				$me_name = $me;
+			}
+		}
+		if ( '' !== $me_name && '' === $oname ) {
+			$oname = $me_name;
+		}
+		if ( '' !== $me_name && $me_name !== $oname ) {
+			$conf[] = array( 'key' => 'owner_name', 'label' => 'Owner name (itunes:owner and managingEditor disagree)', 'new' => $oname, 'old' => $me_name );
+		}
 		if ( '' !== $omail && ! is_email( $omail ) ) {
 			$prob[] = 'The owner email address "' . $omail . '" does not look right; it will be left out.';
 			$omail  = '';
 		}
-		$img = self::at( self::first( $ch, 'itunes', 'image' ), 'href' );
+		if ( '' !== $omail && '' !== $me_mail && is_email( $me_mail ) && 0 !== strcasecmp( $omail, $me_mail ) ) {
+			$conf[] = array( 'key' => 'owner_email', 'label' => 'Owner email (itunes:owner and managingEditor disagree)', 'new' => $omail, 'old' => $me_mail );
+		}
+		$img    = self::at( self::first( $ch, 'itunes', 'image' ), 'href' );
+		$altimg = self::ftxt( self::first( $ch, 'rss', 'image' ), 'rss', 'url' );
 		if ( '' === $img ) {
-			$img = self::ftxt( self::first( $ch, 'rss', 'image' ), 'rss', 'url' );
+			$img = $altimg;
+		} elseif ( '' !== $altimg && $altimg !== $img ) {
+			$conf[] = array( 'key' => 'image_url', 'label' => 'Show art (itunes:image and the old image tag disagree)', 'new' => $img, 'old' => $altimg );
 		}
 		$guid = self::ftxt( $ch, 'podcast', 'guid' );
 		if ( '' !== $guid && ! PodPub_P20::valid_uuid( $guid ) ) {
@@ -525,6 +576,7 @@ class PodPub_Adopt {
 		$m['title']      = self::squash( $title );
 		$m['image_url']  = $img;
 		$m['guid']       = $guid;
+		$m['conflicts']  = $conf;
 		$m['medium']     = $medium;
 		$m['details_in'] = array(
 			'title'       => $m['title'],
@@ -542,6 +594,9 @@ class PodPub_Adopt {
 		);
 
 		$p20 = self::common_in( $ch );
+		if ( ! empty( $p20['node_recipients'] ) ) {
+			$prob[] = 'The podcast payment block has ' . count( $p20['node_recipients'] ) . ' keysend (node) recipient' . ( 1 === count( $p20['node_recipients'] ) ? '' : 's' ) . '. ' . ( 1 === count( $p20['node_recipients'] ) ? 'It is' : 'They are' ) . ' kept as ' . ( 1 === count( $p20['node_recipients'] ) ? 'it is' : 'they are' ) . ', but should be updated to Lightning addresses (remove ' . ( 1 === count( $p20['node_recipients'] ) ? 'it' : 'each one' ) . ' and add ' . ( 1 === count( $p20['node_recipients'] ) ? 'it' : 'it' ) . ' again as a Lightning address).';
+		}
 		foreach ( self::kids( $ch, 'podcast', 'block' ) as $b ) {
 			$p20['block'][] = array( 'id' => self::at( $b, 'id' ), 'value' => strtolower( self::txt( $b ) ) );
 		}
@@ -708,6 +763,9 @@ class PodPub_Adopt {
 		);
 
 		$p20 = self::common_in( $item );
+		if ( ! empty( $p20['node_recipients'] ) ) {
+			self::bump( $agg, 'keysend', 'Payment blocks with keysend (node) recipients: kept as they are, but they should be updated to Lightning addresses (remove each keysend recipient and add it again as a Lightning address)', $title );
+		}
 		foreach ( self::kids( $item, 'podcast', 'transcript' ) as $t ) {
 			$p20['transcripts'][] = array( 'url' => self::at( $t, 'url' ), 'type' => strtolower( self::at( $t, 'type' ) ), 'language' => self::at( $t, 'language' ), 'rel' => self::at( $t, 'rel' ) );
 		}
@@ -766,7 +824,7 @@ class PodPub_Adopt {
 			'locations' => array( 'locations', function ( $x, &$e ) { return PodPub_P20::locations( $x, $e ); }, 'locations', PodPub_P20::MAX_LOCATIONS ),
 			'persons'   => array( 'people', function ( $x, &$e ) { return PodPub_P20::persons( $x, $e ); }, 'persons', PodPub_P20::MAX_PERSONS ),
 			'license'   => array( 'license', function ( $x, &$e ) { return PodPub_P20::license( $x, $e ); }, null, 0 ),
-			'value'     => array( 'payments', function ( $x, &$e ) { return PodPub_P20::value( $x, $e ); }, null, 0 ),
+			'value'     => array( 'payments', function ( $x, &$e ) { return PodPub_P20::value( $x, $e, isset( $x['node_recipients'] ) ? $x['node_recipients'] : array() ); }, null, 0 ),
 			'social'    => array( 'comment links', function ( $x, &$e ) { return PodPub_P20::social( $x, $e ); }, 'social', PodPub_P20::MAX_SOCIAL ),
 		);
 		if ( $item ) {
@@ -874,8 +932,18 @@ class PodPub_Adopt {
 	 * @param array $loaded Result of load().
 	 * @return array|WP_Error { report: array, final: array } or an error when the feed cannot be adopted.
 	 */
-	public static function plan( $loaded ) {
-		$m        = self::model( $loaded['dom'] );
+	public static function plan( $loaded, $choices = array() ) {
+		$m = self::model( $loaded['dom'] );
+		// Where two tags disagree, the owner may pick the older tag's value ('old'); the newer tag's value is the default.
+		foreach ( $m['conflicts'] as $c ) {
+			if ( isset( $choices[ $c['key'] ] ) && 'old' === $choices[ $c['key'] ] ) {
+				if ( 'image_url' === $c['key'] ) {
+					$m['image_url'] = $c['old'];
+				} else {
+					$m['details_in'][ $c['key'] ] = $c['old'];
+				}
+			}
+		}
 		$problems = $m['problems'];
 		$cf       = isset( $loaded['body'] ) ? substr_count( (string) $loaded['body'], 'data-cfemail=' ) : 0;
 		if ( $cf > 0 ) {
@@ -954,7 +1022,7 @@ class PodPub_Adopt {
 		$new  = self::parse( $xml );
 		$lost = is_wp_error( $new ) ? array() : self::lost( $loaded['dom'], $new );
 
-		$sig    = array( $problems, array_map( function ( $l ) { return array( $l['label'], $l['old'], $l['new'] ); }, $lost ), $target['in_place'], count( $episodes ), $pub, $draft, isset( $loaded['body'] ) ? sha1( (string) $loaded['body'] ) : '' );
+		$sig    = array( $problems, array_map( function ( $l ) { return array( $l['label'], $l['old'], $l['new'] ); }, $lost ), $target['in_place'], count( $episodes ), $pub, $draft, $m['conflicts'], isset( $loaded['body'] ) ? sha1( (string) $loaded['body'] ) : '' );
 		$report = array(
 			'title'     => $m['title'],
 			'episodes'  => count( $m['episodes'] ),
@@ -963,6 +1031,7 @@ class PodPub_Adopt {
 			'skipped'   => $skipped,
 			'problems'  => $problems,
 			'lost'      => $lost,
+			'conflicts' => $m['conflicts'],
 			'target'    => $target,
 			'guid'      => $m['guid'],
 			'hash'      => substr( sha1( json_encode( $sig ) ), 0, 20 ),
@@ -1024,12 +1093,19 @@ class PodPub_Adopt {
 				if ( '' === $path && 'atom:link' === $q && 'self' === strtolower( $n->getAttribute( 'rel' ) ) ) {
 					continue;
 				}
+				// An element with nothing in it (no text, no child tags, no attribute values) is not worth listing.
+				if ( ! self::has_content( $n ) ) {
+					continue;
+				}
 				$p  = '' === $path ? $q : $path . '/' . $q;
 				$sh = '' === $show ? $n->nodeName : $show . '/' . $n->nodeName;
 				$sample = preg_replace( '/\s+/', ' ', trim( (string) $dom->saveXML( $n ) ) );
 				$sample = mb_strlen( $sample ) > 160 ? mb_substr( $sample, 0, 157 ) . '...' : $sample;
 				$add( $p, $sh, $sample );
 				foreach ( $n->attributes as $a ) {
+					if ( '' === trim( $a->value ) ) {
+						continue;
+					}
 					$add( $p . '@' . self::qname( $a ), $sh . '@' . $a->nodeName, $sample );
 				}
 				$walk( $n, $p, $sh );
@@ -1037,6 +1113,37 @@ class PodPub_Adopt {
 		};
 		$walk( $ch, '', '' );
 		return $out;
+	}
+
+	/** Does the element hold any text, child tag or attribute value? */
+	private static function has_content( $el ) {
+		if ( '' !== trim( (string) $el->textContent ) ) {
+			return true;
+		}
+		foreach ( $el->childNodes as $c ) {
+			if ( $c instanceof DOMElement ) {
+				return true;
+			}
+		}
+		foreach ( $el->attributes as $a ) {
+			if ( '' !== trim( $a->value ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Tags that a newer tag has replaced, with what happens to them. */
+	private static function superseded_note( $key ) {
+		$notes = array(
+			'category'          => 'The old RSS category tag. PodPublisher writes the category as itunes:category.',
+			'image/description' => 'Not used. The show description is used instead.',
+			'image/width'       => 'Not used. Apps read the size from the show art picture itself (itunes:image).',
+			'image/height'      => 'Not used. Apps read the size from the show art picture itself (itunes:image).',
+			'podcast:complete'  => 'Written only when the podcast is complete; "no" is the default, so nothing is written.',
+			'managingEditor'    => 'Replaced by the owner name and email, which PodPublisher writes as itunes:owner and as managingEditor (email and name).',
+		);
+		return isset( $notes[ $key ] ) ? $notes[ $key ] : '';
 	}
 
 	/**
@@ -1053,7 +1160,7 @@ class PodPub_Adopt {
 		foreach ( $a['counts'] as $key => $n ) {
 			$m = isset( $b['counts'][ $key ] ) ? $b['counts'][ $key ] : 0;
 			if ( $m < $n ) {
-				$rows[] = array( 'label' => $a['show'][ $key ], 'old' => $n, 'new' => $m, 'sample' => $a['sample'][ $key ] );
+				$rows[] = array( 'label' => $a['show'][ $key ], 'old' => $n, 'new' => $m, 'sample' => $a['sample'][ $key ], 'note' => self::superseded_note( $key ) );
 			}
 		}
 		return $rows;
@@ -1119,8 +1226,8 @@ class PodPub_Adopt {
 	 * @param string $expected_hash The report hash the owner confirmed.
 	 * @return array|WP_Error { id: int, episodes: int, warnings: string[], backup: string, written: bool }
 	 */
-	public static function commit( $loaded, $expected_hash ) {
-		$plan = self::plan( $loaded );
+	public static function commit( $loaded, $expected_hash, $choices = array() ) {
+		$plan = self::plan( $loaded, $choices );
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
 		}

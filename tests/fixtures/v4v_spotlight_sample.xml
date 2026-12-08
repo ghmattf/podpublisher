@@ -1,0 +1,85 @@
+<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/1.0.md" version="2.0">
+<channel>
+<title>V4V Music Spotlight (Phafe Presents)</title>
+<description>Showcasing artists embracing the value-for-value model. Presented by phafe.com</description>
+<language>en</language>
+<itunes:image href="https://phafe.com/wp-content/uploads/rssfeed/v4v_music_spotlight/v4v_music_spotlight_animated.gif"/>
+<link>https://phafe.com</link>
+<generator>Sovereign Feeds</generator>
+<image>
+<url>https://phafe.com/wp-content/uploads/rssfeed/v4v_music_spotlight/v4v_music_spotlight_animated.gif</url>
+<link>https://phafe.com</link>
+<title>V4V Music Spotlight (Phafe Presents)</title>
+<description>Showcasing artists embracing the value-for-value model. Presented by phafe.com</description>
+<width>144</width>
+<height>144</height>
+</image>
+<itunes:category text="Music"/>
+<itunes:category text=""/>
+<podcast:medium>podcast</podcast:medium>
+<podcast:value type="lightning" method="keysend" suggested="0.00000005000">
+<podcast:valueRecipient name="Matt Finlay" type="lnaddress" address="mattfinlay@fountain.fm" split="95"/>
+<podcast:valueRecipient name="Sovereign Feeds" address="steven@getalby.com" type="lnaddress" split="5"/>
+</podcast:value>
+<podcast:complete>no</podcast:complete>
+<itunes:owner>
+<itunes:email>
+<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="e489859090cf948b8087859790a4948c858281ca878b89">[email&#160;protected]</a>
+</itunes:email>
+<itunes:name>Matt Finlay</itunes:name>
+</itunes:owner>
+<itunes:keywords>music</itunes:keywords>
+<pubDate>Sat, 07 Nov 2026 11:41:15 +0000</pubDate>
+<lastBuildDate>Sat, 07 Nov 2026 11:41:15 +0000</lastBuildDate>
+<category>Music</category>
+<category/>
+<podcast:guid>31e6e997-df26-59d5-9301-1f5928809566</podcast:guid>
+<itunes:author>Phafe, Matt Finlay</itunes:author>
+<managingEditor>Matt Finlay</managingEditor>
+<item>
+<title>v4vms 008 Frankie Peroni</title>
+<description><![CDATA[ <p>Recorded 15 October 2026.</p> ]]></description>
+<enclosure url="https://phafe.com/a/008.mp3" length="163448432" type="audio/mpeg"/>
+<podcast:value type="lightning" method="keysend" suggested="0.00000005000">
+<podcast:valueRecipient name="Frankie Peroni" type="lnaddress" address="frankieperoni@fountain.fm" split="50"/>
+<podcast:valueRecipient name="V4V Music Spotlight" type="lnaddress" address="v4vms@phafe.com" split="50"/>
+<podcast:valueTimeSplit startTime="76.645988" duration="270.916411" remotePercentage="99">
+<podcast:remoteItem feedGuid="7b2228f8-9963-483d-8741-1b6f37f830c4" itemGuid="9577bbcf-45db-4b3a-8af7-054125766132"/>
+</podcast:valueTimeSplit>
+</podcast:value>
+<guid isPermaLink="false">c498fddf-ce54-4e1c-a967-4e84958108ad</guid>
+<link>https://phafe.com</link>
+<pubDate>Sat, 07 Nov 2026 11:20:52 +0000</pubDate>
+<itunes:summary><![CDATA[ <p>Recorded 1 October 2026.</p> ]]></itunes:summary>
+<itunes:explicit>No</itunes:explicit>
+</item>
+<item>
+<title>v4vms 006 JimmyV</title>
+<description>Jimmy V with some great stories.</description>
+<enclosure url="https://phafe.com/a/006.mp3" length="204205452" type="audio/mpeg"/>
+<podcast:value type="lightning" method="keysend" suggested="0.00000005000">
+<podcast:valueRecipient name="Jimmy V" type="node" address="03b6f613e88bd874177c28c6ad83b3baba43c4c656f56be1f8df84669556054b79" split="50" customKey="906608" customValue="01dIRsYB86CoEkZ4yUubfh"/>
+<podcast:valueRecipient name="V4V Music Spotlight" type="lnaddress" address="v4vms@phafe.com" split="45"/>
+<podcast:valueRecipient name="Sovereign Feeds" type="lnaddress" address="steven@getalby.com" split="5"/>
+</podcast:value>
+<guid isPermaLink="false">e5dfa41e-17f8-4740-949c-aa1f09b42454</guid>
+<link>https://phafe.com</link>
+<pubDate>Thu, 01 Oct 2026 07:18:48 +0000</pubDate>
+<itunes:explicit>No</itunes:explicit>
+</item>
+<item>
+<title>v4vms 004 The Doerfels</title>
+<description>Doerfel-Verse.</description>
+<enclosure url="https://phafe.com/a/004.mp3" length="249632391" type="audio/mpeg"/>
+<podcast:value type="lightning" method="keysend" suggested="0.00000005000">
+<podcast:valueRecipient name="The Doerfels" type="node" address="031ce2f133b570edf1c776e571e27d22a715dc6ea73956f0e79f4272d81d9dc0d5" split="75"/>
+<podcast:valueRecipient name="Matt Finlay" type="lnaddress" address="mattfinlay@fountain.fm" split="20"/>
+<podcast:valueRecipient name="TSK by SirLibre" type="node" address="03460a453d13c98ff06b36b3b6a8c06a7b48328ad5f983dacc3a7b0991b841bc57" split="5"/>
+</podcast:value>
+<guid isPermaLink="false">cca6cbc9-add3-4ee4-bd86-f01045a42a25</guid>
+<link>https://phafe.com</link>
+<pubDate>Mon, 03 Aug 2026 12:23:31 +0000</pubDate>
+<itunes:explicit>No</itunes:explicit>
+</item>
+</channel>
+</rss>

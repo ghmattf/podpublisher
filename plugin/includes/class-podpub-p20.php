@@ -308,13 +308,17 @@ class PodPub_P20 {
 
 	/**
 	 * The value block: suggested amount and who gets paid. Recipients are Lightning
-	 * addresses (name@example.com); the feed always says method="lnaddress".
+	 * addresses (name@example.com); the feed says type="lightning" method="keysend" (the usual form for Lightning
+	 * address recipients).
+	 * Keysend (node) recipients can only come from an adopted feed: they are kept as they were, and the form may
+	 * change only their split or remove them (decision 104). $saved holds the node recipients already on the podcast.
 	 */
-	public static function value( $in, &$errors ) {
+	public static function value( $in, &$errors, $saved = array() ) {
 		$empty     = array( 'method' => '', 'suggested' => '', 'recipients' => array() );
 		$suggested = self::scalar( $in, 'value_suggested' );
 		$rows      = self::rows( $in, 'recipients', array( 'name', 'address', 'split', 'fee' ), self::MAX_RECIPIENTS, $errors, 'payment recipients' );
-		if ( ! $rows ) {
+		$nodes     = self::node_recipients( $in, $saved, $errors );
+		if ( ! $rows && ! $nodes ) {
 			if ( '' !== $suggested ) {
 				$errors[] = 'Payments: add at least one recipient, or clear the suggested amount.';
 			}
@@ -337,7 +341,8 @@ class PodPub_P20 {
 				$out[] = array( 'name' => $r['name'], 'type' => 'lnaddress', 'address' => $r['address'], 'split' => $r['split'], 'fee' => '' !== $r['fee'] );
 			}
 		}
-		return array( 'method' => 'lnaddress', 'suggested' => $suggested, 'recipients' => $out );
+		$out = array_merge( $out, $nodes );
+		return array( 'method' => 'keysend', 'suggested' => $suggested, 'recipients' => $out );
 	}
 
 	/**
@@ -360,6 +365,71 @@ class PodPub_P20 {
 			$s = $s * 60 + (float) $p;
 		}
 		return (int) round( $s );
+	}
+
+	/** Is this keysend recipient from an adopted feed well formed? */
+	public static function valid_node( $r ) {
+		return is_array( $r )
+			&& isset( $r['address'], $r['split'] )
+			&& (bool) preg_match( '/^0[23][0-9a-f]{64}$/i', $r['address'] )
+			&& ( ! isset( $r['customKey'] ) || (bool) preg_match( '/^\d{0,20}$/', $r['customKey'] ) )
+			&& ( ! isset( $r['customValue'] ) || ( mb_strlen( $r['customValue'] ) <= 256 && ! preg_match( '/[\x00-\x1F]/', $r['customValue'] ) ) )
+			&& mb_strlen( isset( $r['name'] ) ? $r['name'] : '' ) <= 128
+			&& (bool) preg_match( '/^\d{1,7}(?:\.\d{1,6})?$/', $r['split'] ) && (float) $r['split'] > 0;
+	}
+
+	/** A keysend recipient kept from an adopted feed (older keysend rows from 0.7.0 have no customKey and stay unused). */
+	public static function is_node( $r ) {
+		return is_array( $r ) && isset( $r['type'] ) && 'node' === $r['type'] && array_key_exists( 'customKey', $r );
+	}
+
+	/** A short fixed name for a keysend recipient, so the form can point at a saved one. */
+	public static function node_ref( $r ) {
+		return substr( sha1( ( isset( $r['address'] ) ? $r['address'] : '' ) . '|' . ( isset( $r['customKey'] ) ? $r['customKey'] : '' ) . '|' . ( isset( $r['customValue'] ) ? $r['customValue'] : '' ) ), 0, 12 );
+	}
+
+	/**
+	 * Keysend recipients from the form: only ones that are already saved on the podcast can be kept.
+	 * The form may change the split or remove one; everything else comes from the saved copy.
+	 *
+	 * @param array    $in     Form values (node_recipients: rows of ref, split, remove).
+	 * @param array    $saved  Recipients saved on the podcast or episode (the node ones are used).
+	 * @param string[] $errors Errors (added to).
+	 * @return array
+	 */
+	public static function node_recipients( $in, $saved, &$errors ) {
+		$have = array();
+		foreach ( (array) $saved as $r ) {
+			if ( self::is_node( $r ) ) {
+				$have[ self::node_ref( $r ) ] = $r;
+			}
+		}
+		$rows = isset( $in['node_recipients'] ) && is_array( $in['node_recipients'] ) ? $in['node_recipients'] : array();
+		$out  = array();
+		$seen = array();
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$ref = self::scalar( $row, 'ref' );
+			if ( ! isset( $have[ $ref ] ) || isset( $seen[ $ref ] ) ) {
+				continue; // Not a saved one: ignored.
+			}
+			$seen[ $ref ] = true;
+			if ( ! empty( $row['remove'] ) ) {
+				continue;
+			}
+			$r     = $have[ $ref ];
+			$split = self::scalar( $row, 'split' );
+			if ( ! preg_match( '/^\d{1,7}(?:\.\d{1,6})?$/', $split ) || (float) $split <= 0 ) {
+				$errors[]      = 'Keysend recipient "' . $r['name'] . '": the split must be a number above 0.';
+				$r['split']    = $have[ $ref ]['split'];
+			} else {
+				$r['split'] = $split;
+			}
+			$out[] = $r;
+		}
+		return $out;
 	}
 
 	/**
@@ -740,7 +810,7 @@ class PodPub_P20 {
 		$cur['locations']  = self::locations( $in, $errors );
 		$cur['persons']    = self::persons( $in, $errors );
 		$cur['license']    = self::license( $in, $errors );
-		$cur['value']      = self::value( $in, $errors );
+		$cur['value']      = self::value( $in, $errors, isset( $cur['value']['recipients'] ) ? $cur['value']['recipients'] : array() );
 		$cur['block']      = self::block( $in, $errors );
 		$cur['podroll']    = self::podroll( $in, $errors );
 		$cur['social']     = self::social( $in, $errors );
@@ -761,7 +831,7 @@ class PodPub_P20 {
 		$cur['locations']  = self::locations( $in, $errors );
 		$cur['persons']    = self::persons( $in, $errors );
 		$cur['license']    = self::license( $in, $errors );
-		$cur['value']      = self::value( $in, $errors );
+		$cur['value']      = self::value( $in, $errors, isset( $cur['value']['recipients'] ) ? $cur['value']['recipients'] : array() );
 		$cur['timesplits'] = self::timesplits( $in, $cur['value'], $errors );
 		$cur['social']     = self::social( $in, $errors );
 		$cur['transcripts'] = self::transcripts( $in, $errors );
@@ -789,16 +859,15 @@ class PodPub_P20 {
 	}
 
 	private static function write_value( $w, $v, $splits ) {
-		// Only Lightning-address recipients are written (an older keysend recipient is left out).
 		$recipients = array_values( array_filter( $v['recipients'], function ( $r ) {
-			return isset( $r['type'] ) && 'lnaddress' === $r['type'];
+			return ( isset( $r['type'] ) && 'lnaddress' === $r['type'] ) || self::is_node( $r );
 		} ) );
 		if ( ! $recipients ) {
 			return;
 		}
 		$w->startElement( 'podcast:value' );
 		$w->writeAttribute( 'type', 'lightning' );
-		$w->writeAttribute( 'method', 'lnaddress' );
+		$w->writeAttribute( 'method', 'keysend' );
 		if ( '' !== $v['suggested'] ) {
 			$w->writeAttribute( 'suggested', $v['suggested'] );
 		}
@@ -807,11 +876,13 @@ class PodPub_P20 {
 				$w,
 				'podcast:valueRecipient',
 				array(
-					'name'    => $r['name'],
-					'type'    => 'lnaddress',
-					'address' => $r['address'],
-					'split'   => $r['split'],
-					'fee'     => ! empty( $r['fee'] ) ? 'true' : '',
+					'name'        => $r['name'],
+					'type'        => $r['type'],
+					'address'     => $r['address'],
+					'split'       => $r['split'],
+					'fee'         => ! empty( $r['fee'] ) ? 'true' : '',
+					'customKey'   => 'node' === $r['type'] && isset( $r['customKey'] ) ? $r['customKey'] : '',
+					'customValue' => 'node' === $r['type'] && isset( $r['customValue'] ) ? $r['customValue'] : '',
 				)
 			);
 		}

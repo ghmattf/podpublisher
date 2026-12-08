@@ -19,4 +19,3 @@ Wording is the owner's. Completed items are removed from this list (the history 
 ## New (2026-12-08)
 
 57. Feed download / backup option: let the owner download the current feed file (and a backup of the whole podcast folder or feed history) from the podcast page.
-58. Adopt improvements from the V4V Music Spotlight test (plan in docs/PLANS.md): superseded tags, keysend recipients (view, change split, remove), channel pubDate, episode link fall back, no empty-element noise, no second category.

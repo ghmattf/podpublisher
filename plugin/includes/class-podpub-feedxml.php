@@ -107,6 +107,14 @@ class PodPub_FeedXml {
 		if ( '' !== $d['owner_email'] ) {
 			$w->writeElement( 'managingEditor', $d['owner_email'] . ( '' !== $d['owner_name'] ? ' (' . $d['owner_name'] . ')' : '' ) );
 		}
+		// pubDate: when the newest episode in the feed was published. Left out until there is one.
+		$newest = 0;
+		foreach ( isset( $p['episodes'] ) ? $p['episodes'] : array() as $e ) {
+			$newest = max( $newest, (int) $e['published'] );
+		}
+		if ( $newest > 0 ) {
+			$w->writeElement( 'pubDate', gmdate( 'D, d M Y H:i:s', $newest ) . ' +0000' );
+		}
 		$w->writeElement( 'lastBuildDate', gmdate( 'D, d M Y H:i:s', $now ) . ' +0000' );
 		$w->writeElement( 'generator', 'PodPublisher ' . ( defined( 'PODPUB_VERSION' ) ? PODPUB_VERSION : '' ) );
 
@@ -171,7 +179,7 @@ class PodPub_FeedXml {
 			if ( ! empty( $d['op3'] ) ) {
 				$e['audio_url'] = self::op3_url( $e['audio_url'], $d['guid'] );
 			}
-			self::write_item( $w, $e );
+			self::write_item( $w, $e, $d['link'] );
 		}
 
 		$w->endElement(); // channel.
@@ -186,11 +194,13 @@ class PodPub_FeedXml {
 	 * @param XMLWriter $w XML writer.
 	 * @param array     $e Episode (details plus title and audio_url).
 	 */
-	private static function write_item( $w, $e ) {
+	private static function write_item( $w, $e, $site = '' ) {
 		$w->startElement( 'item' );
 		$w->writeElement( 'title', $e['title'] );
 		if ( ! empty( $e['post_url'] ) ) {
 			$w->writeElement( 'link', $e['post_url'] );
+		} elseif ( '' !== (string) $site ) {
+			$w->writeElement( 'link', $site ); // No episode page: the show's Website address.
 		}
 		$w->writeElement( 'description', $e['description'] );
 		$w->writeElement( 'pubDate', gmdate( 'D, d M Y H:i:s', (int) $e['published'] ) . ' +0000' );
@@ -383,7 +393,7 @@ class PodPub_FeedXml {
 		if ( ! $parts ) {
 			return '';
 		}
-		return 'The feed file has changed since PodPublisher last wrote it, and these tags in it would be lost if it is rewritten: ' . implode( '; ', array_slice( $parts, 0, 12 ) ) . ( count( $parts ) > 12 ? '; and ' . ( count( $parts ) - 12 ) . ' more' : '' ) . '. Saving the podcast will NOT rewrite it. Use "Write feed anyway" to replace the file (a backup copy is kept).';
+		return 'The feed file has changed since PodPublisher last wrote it, and these tags in it would be lost if it is rewritten: ' . implode( '; ', array_slice( $parts, 0, 20 ) ) . ( count( $parts ) > 20 ? "; and " . ( count( $parts ) - 20 ) . ' more' : '' ) . '. Saving the podcast will NOT rewrite it. Use "Write feed anyway" to replace the file (a backup copy is kept).';
 	}
 
 	/**

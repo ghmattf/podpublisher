@@ -1098,6 +1098,19 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			array( 'key' => 'split', 'label' => 'Split', 'type' => 'text', 'class' => 'small-text' ),
 			array( 'key' => 'fee', 'label' => 'Fee', 'type' => 'check' ),
 		), PodPub_P20::MAX_RECIPIENTS );
+		$noderows = array_values( array_filter( $d['value']['recipients'], function ( $r ) {
+			return PodPub_P20::is_node( $r );
+		} ) );
+		if ( $noderows ) {
+			echo '<h4>Keysend recipients (kept from the adopted feed)</h4><p class="description">These were in the feed you adopted and are written back exactly as they were. You can change a split or remove one, but not edit anything else. To change one, tick Remove, save, and add the recipient above as a Lightning address instead. Apps are moving to Lightning addresses.</p>';
+			echo '<table class="widefat striped podpub-table" style="max-width:900px"><thead><tr><th>Name</th><th>Node public key</th><th>Custom key</th><th>Custom value</th><th>Split</th><th>Remove</th></tr></thead><tbody>';
+			foreach ( $noderows as $i => $nr ) {
+				$nm = esc_attr( $prefix . '[node_recipients][' . $i . ']' );
+				echo '<tr><td>' . esc_html( $nr['name'] ) . '<input type="hidden" name="' . $nm . '[ref]" value="' . esc_attr( PodPub_P20::node_ref( $nr ) ) . '"></td><td><code style="word-break:break-all">' . esc_html( $nr['address'] ) . '</code></td><td>' . esc_html( isset( $nr['customKey'] ) ? $nr['customKey'] : '' ) . '</td><td>' . esc_html( isset( $nr['customValue'] ) ? $nr['customValue'] : '' ) . '</td>';
+				echo '<td><input type="text" class="small-text" name="' . $nm . '[split]" value="' . esc_attr( $nr['split'] ) . '"></td><td><input type="checkbox" name="' . $nm . '[remove]" value="1"></td></tr>';
+			}
+			echo '</tbody></table>';
+		}
 
 		if ( $item ) {
 			echo '<h3>Value time splits</h3><p class="description">For part of this episode, send a share of the payment to another podcast (for example a song or a guest\'s show). Times are seconds, minutes:seconds or hours:minutes:seconds. Needs the payments above. Remote start is where in the other episode the part begins; percentage is the share of the payment that goes to the other podcast (empty means 100).</p>';
@@ -1686,6 +1699,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			echo '<p>The feed cannot be rewritten where it is (it is on another site or the file is not writable). A new feed will be written in the Podcast folder; you will need to point listeners to the new address.</p>';
 		}
 		$needs = ! empty( $r['problems'] ) || ! empty( $r['lost'] );
+		$conflicts = ! empty( $r['conflicts'] ) ? $r['conflicts'] : array();
 		if ( ! empty( $r['problems'] ) ) {
 			echo '<h4>Things that will change</h4><ul style="list-style:disc;margin-left:20px">';
 			foreach ( $r['problems'] as $m ) {
@@ -1694,15 +1708,23 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			echo '</ul>';
 		}
 		if ( ! empty( $r['lost'] ) ) {
-			echo '<h4>Tags in the old feed that would be lost</h4><table class="widefat striped podpub-table" style="max-width:900px"><thead><tr><th>Tag</th><th>In old feed</th><th>In new feed</th><th>Example</th></tr></thead><tbody>';
+			echo '<h4>Tags in the old feed that would be lost</h4><table class="widefat striped podpub-table" style="max-width:900px"><thead><tr><th>Tag</th><th>In old feed</th><th>In new feed</th><th>Example</th><th>What happens</th></tr></thead><tbody>';
 			foreach ( $r['lost'] as $l ) {
-				echo '<tr><td>' . esc_html( $l['label'] ) . '</td><td>' . (int) $l['old'] . '</td><td>' . (int) $l['new'] . '</td><td>' . esc_html( (string) $l['sample'] ) . '</td></tr>';
+				echo '<tr><td>' . esc_html( $l['label'] ) . '</td><td>' . (int) $l['old'] . '</td><td>' . (int) $l['new'] . '</td><td>' . esc_html( (string) $l['sample'] ) . '</td><td>' . esc_html( isset( $l['note'] ) ? (string) $l['note'] : '' ) . '</td></tr>';
 			}
 			echo '</tbody></table>';
 		} else {
 			echo '<p>Nothing in the old feed would be lost.</p>';
 		}
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="margin-top:12px">';
+		if ( $conflicts ) {
+			echo '<h4>Choose which value to use</h4><p class="description">The feed gives two different values, one in a newer tag and one in an older tag. Pick the one you want. The newer tag\'s value is chosen unless you change it.</p>';
+			foreach ( $conflicts as $c ) {
+				echo '<fieldset style="margin:8px 0"><legend><strong>' . esc_html( $c['label'] ) . '</strong></legend>';
+				echo '<label><input type="radio" name="podpub_choice[' . esc_attr( $c['key'] ) . ']" value="new" checked> ' . esc_html( (string) $c['new'] ) . '</label><br>';
+				echo '<label><input type="radio" name="podpub_choice[' . esc_attr( $c['key'] ) . ']" value="old"> ' . esc_html( (string) $c['old'] ) . '</label></fieldset>';
+			}
+		}
 		echo '<input type="hidden" name="action" value="podpub_adopt_confirm"><input type="hidden" name="podpub_source" value="' . esc_attr( $source ) . '"><input type="hidden" name="podpub_hash" value="' . esc_attr( $r['hash'] ) . '">';
 		wp_nonce_field( 'podpub_adopt_confirm' );
 		if ( $needs ) {
@@ -1781,7 +1803,15 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		$source = isset( $_POST['podpub_source'] ) ? trim( (string) wp_unslash( $_POST['podpub_source'] ) ) : '';
 		$hash   = isset( $_POST['podpub_hash'] ) ? sanitize_key( wp_unslash( $_POST['podpub_hash'] ) ) : '';
 		$loaded = PodPub_Adopt::load( $source );
-		$result = is_wp_error( $loaded ) ? $loaded : PodPub_Adopt::commit( $loaded, $hash );
+		$choices = array();
+		if ( isset( $_POST['podpub_choice'] ) && is_array( $_POST['podpub_choice'] ) ) {
+			foreach ( wp_unslash( $_POST['podpub_choice'] ) as $ck => $cv ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+				if ( is_string( $ck ) && 'old' === $cv ) {
+					$choices[ sanitize_key( $ck ) ] = 'old';
+				}
+			}
+		}
+		$result  = is_wp_error( $loaded ) ? $loaded : PodPub_Adopt::commit( $loaded, $hash, $choices );
 		if ( is_wp_error( $result ) ) {
 			set_transient( $key, array( 'adopt_error' => $result->get_error_message() ), 120 );
 			wp_safe_redirect( self::list_url( array( 'action' => 'import' ) ) );
