@@ -18,7 +18,7 @@ Plugin folder/slug and text domain `podpublisher`, main file `podpublisher.php`,
 
 ## Rules that must not be broken
 1. **Never bump the major version number (for example to 1.0.0) without the owner's explicit approval.** Use minor/patch bumps (0.x.y). Keep `Version:` and `PODPUB_VERSION` in `plugin/podpublisher.php` and `Stable tag` in `plugin/readme.txt` in step.
-2. Releases are created by `.github/workflows/release.yml` when main has a plugin version with no release yet. Sessions cannot create releases or tags directly; bump the version in a PR and merge it.
+2. Releases are created by `.github/workflows/release.yml` when main has a plugin version with no release yet. Sessions cannot create releases or tags directly; bump the version in a PR and merge it. **Whenever a release is made, wait for the workflow to finish and give the owner the link to that release on GitHub** (`gh api repos/ghmattf/podpublisher/releases/latest --jq .html_url`, for example `https://github.com/ghmattf/podpublisher/releases/tag/v0.26.0`).
 3. Anything fetched from a user-supplied URL goes through `wp_safe_remote_get` (https only, size/redirect limits). Never use plain `wp_remote_get` for user URLs.
 4. Wrap `localStorage`/`sessionStorage` use in try/catch.
 5. Do not add features the owner has not asked for (the scope is the breakdown in `docs/DECISIONS.md`) without asking the owner.
