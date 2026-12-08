@@ -138,6 +138,37 @@ class PodPub_Adopt {
 	 * @param DOMDocument $dom Parsed feed (changed in place).
 	 * @return int How many addresses were restored.
 	 */
+	public static function cf_decode_hex( $hex ) {
+		if ( ! preg_match( '/^([0-9a-f]{2})((?:[0-9a-f]{2})+)$/i', (string) $hex, $m ) ) {
+			return '';
+		}
+		$key  = hexdec( $m[1] );
+		$mail = '';
+		foreach ( str_split( $m[2], 2 ) as $b ) {
+			$mail .= chr( hexdec( $b ) ^ $key );
+		}
+		return preg_match( '/^[^\s<>@]+@[^\s<>@]+$/', $mail ) ? $mail : '';
+	}
+
+	/**
+	 * The addresses Cloudflare hid in a feed's text, restored (each once).
+	 *
+	 * @param string $body Feed text.
+	 * @return string[]
+	 */
+	public static function cloudflare_addresses( $body ) {
+		$out = array();
+		if ( preg_match_all( '/data-cfemail=["\']([0-9a-f]+)["\']/i', (string) $body, $mm ) ) {
+			foreach ( $mm[1] as $hex ) {
+				$mail = self::cf_decode_hex( $hex );
+				if ( '' !== $mail && ! in_array( $mail, $out, true ) ) {
+					$out[] = $mail;
+				}
+			}
+		}
+		return $out;
+	}
+
 	public static function decode_cloudflare( $dom ) {
 		$xp    = new DOMXPath( $dom );
 		$nodes = $xp->query( '//*[@data-cfemail]' );
@@ -154,12 +185,8 @@ class PodPub_Adopt {
 			if ( ! preg_match( '/^([0-9a-f]{2})((?:[0-9a-f]{2})+)$/i', $hex, $m ) ) {
 				continue;
 			}
-			$key  = hexdec( $m[1] );
-			$mail = '';
-			foreach ( str_split( $m[2], 2 ) as $b ) {
-				$mail .= chr( hexdec( $b ) ^ $key );
-			}
-			if ( ! $node->parentNode || ! preg_match( '/^[^\s<>@]+@[^\s<>@]+$/', $mail ) ) {
+			$mail = self::cf_decode_hex( $hex );
+			if ( ! $node->parentNode || '' === $mail ) {
 				continue;
 			}
 			$node->parentNode->replaceChild( $dom->createTextNode( $mail ), $node );
@@ -1007,7 +1034,10 @@ class PodPub_Adopt {
 		$problems = $m['problems'];
 		$cf       = isset( $loaded['body'] ) ? substr_count( (string) $loaded['body'], 'data-cfemail=' ) : 0;
 		if ( $cf > 0 ) {
-			array_unshift( $problems, 'Cloudflare had hidden ' . $cf . ' email address' . ( 1 === $cf ? '' : 'es' ) . ' in this feed (shown as "[email protected]"). They were restored from Cloudflare\'s hidden code. Check the owner email below.' );
+			$found = isset( $loaded['body'] ) ? self::cloudflare_addresses( $loaded['body'] ) : array();
+			$shown = array_slice( $found, 0, 5 );
+			$what  = $shown ? ': ' . implode( ', ', $shown ) . ( count( $found ) > 5 ? ' and ' . ( count( $found ) - 5 ) . ' more' : '' ) : '';
+			array_unshift( $problems, 'Cloudflare had hidden ' . $cf . ' email address' . ( 1 === $cf ? '' : 'es' ) . ' in this feed (shown as "[email protected]"). ' . ( 1 === count( $shown ) ? 'It was' : 'They were' ) . ' restored from Cloudflare\'s hidden code' . $what . '.' );
 		}
 		$target   = self::target( $loaded );
 		if ( ! $target['in_place'] && '' === PodPub_Storage::base_url() ) {

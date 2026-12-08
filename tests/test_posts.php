@@ -105,6 +105,32 @@ PodPub_FeedXml::write( 5 );
 $d = new DOMDocument(); $d->load( "$pf/$pdir.xml" ); $x = new DOMXPath( $d );
 check( 'feed xml: item link written, show notes still in the feed', $x->evaluate( 'string(//item/link)' ) === 'https://example.com/?p=' . $p->ID && $x->evaluate( 'count(//item/*[local-name()="encoded"])' ) === 1.0 );
 
+// Short description and a link to the full show notes (0.27.0).
+$long = str_repeat( 'This sentence is about twenty characters long. ', 12 );
+$sh   = PodPub_Episodes::short_text( $long );
+check( 'short text: a short one is kept whole', PodPub_Episodes::short_text( "  Just   this. " ) === 'Just this.' );
+check( 'short text: a long one is cut at a full sentence within 280 characters', mb_strlen( $sh ) <= 280 && '.' === substr( $sh, -1 ) && 0 === substr_count( $sh, '…' ) );
+$nw = PodPub_Episodes::short_text( str_repeat( 'wordy ', 100 ) );
+check( 'short text: with no sentence end it is cut at a whole word with an ellipsis, within the limit', mb_strlen( $nw ) <= 280 && '…' === mb_substr( $nw, -1 ) && 'wordy' === mb_substr( rtrim( $nw, '…' ), -5 ) );
+check( 'short text: multibyte text is cut safely', mb_check_encoding( PodPub_Episodes::short_text( str_repeat( 'çà é ', 200 ) ), 'UTF-8' ) );
+$pdet = PodPub_Details::get( 5 );
+$post_url = 'https://example.com/?p=' . $p->ID;
+$dd = array( 'description' => $long, 'short_description' => '', 'show_notes' => '' );
+check( 'description: "full" mode is unchanged', PodPub_Episodes::feed_description( $dd, 'full', $post_url ) === $long );
+check( 'description: "short" mode is the start of the description, a blank line, then the link', PodPub_Episodes::feed_description( $dd, 'short', $post_url ) === $sh . "\n\nFull show notes: " . $post_url );
+check( 'description: the short field wins over the start of the description', PodPub_Episodes::feed_description( array_merge( $dd, array( 'short_description' => 'Only this.' ) ), 'short', $post_url ) === "Only this.\n\nFull show notes: " . $post_url );
+check( 'description: no page, no link line', PodPub_Episodes::feed_description( $dd, 'short', '' ) === $sh );
+$pdet['desc_mode'] = 'short';
+PodPub_Details::save( 5, $pdet );
+$items = PodPub_Episodes::feed_items( 5, PodPub_Feeds::root_url( 5 ), time() );
+check( 'feed items: short mode gives the short description with the link, and the full show notes stay', false !== strpos( $items[0]['description'], "\n\nFull show notes: " . $post_url ) && false !== strpos( $items[0]['show_notes'], 'Notes' ) );
+PodPub_FeedXml::write( 5 );
+$d = new DOMDocument(); $d->load( "$pf/$pdir.xml" ); $x = new DOMXPath( $d );
+check( 'feed xml: short mode writes the link line in the description and keeps content:encoded', false !== strpos( $x->evaluate( 'string(//item/description)' ), 'Full show notes: ' . $post_url ) && $x->evaluate( 'count(//item/*[local-name()="encoded"])' ) === 1.0 );
+$pdet['desc_mode'] = 'full';
+PodPub_Details::save( 5, $pdet );
+check( 'settings: the choice is saved as "short" or "full" only', PodPub_Details::sanitize( array_merge( array( 'title' => 'T', 'description' => 'D', 'language' => 'en', 'explicit' => 'no' ), array( 'desc_mode' => 'short' ) ), PodPub_Details::get( 5 ), '' )['data']['desc_mode'] === 'short' && PodPub_Details::sanitize( array( 'title' => 'T', 'description' => 'D', 'language' => 'en', 'explicit' => 'no', 'desc_mode' => 'x' ), PodPub_Details::get( 5 ), '' )['data']['desc_mode'] === 'full' );
+
 // Second save: no leaves post alone, yes updates the same post.
 wp_update_post( array( 'ID' => $p->ID, 'post_title' => 'Edited in WordPress', 'post_content' => 'my edits' ) );
 $r = PodPub_Episodes::save( 5, $e1, array_merge( $ep, array( 'title' => 'Episode One v2', 'wp_post' => 'no' ) ) );

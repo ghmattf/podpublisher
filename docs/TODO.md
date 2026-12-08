@@ -21,4 +21,4 @@ Wording is the owner's. Completed items are removed from this list (the history 
 57. Feed download / backup option: let the owner download the current feed file (and a backup of the whole podcast folder or feed history) from the podcast page.
 
 ## New (2026-12-08, night)
-
+60. HTML in descriptions. Today adopting turns an episode's HTML description into plain text and leaves the show notes empty, so links and lists are lost. Proposed (plan first, not built): (a) when an adopted episode's `<description>` or `itunes:summary` holds HTML and the feed has no `content:encoded`, keep the cleaned HTML (p, ol, ul, li, a, br, b, i; same cleaning as show notes) as the show notes and a plain-text version as the description; (b) optionally allow the same few tags in the show description (written in CDATA, 4000 bytes, plain fallback in `itunes:summary`); (c) the adopt report says "HTML kept as show notes" instead of "HTML removed".

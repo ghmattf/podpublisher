@@ -17,6 +17,8 @@ class PodPub_Episodes {
 	const META            = '_podpub_ep';
 	const META_PENDING    = '_podpub_pending';
 	const MAX_DESCRIPTION = 4000;
+	/** Longest short description, in characters. */
+	const MAX_SHORT       = 280;
 	const MAX_SHOW_NOTES  = 50000;
 
 	public static function init() {
@@ -61,6 +63,7 @@ class PodPub_Episodes {
 		return array_merge( array(
 			'description' => '',
 			'show_notes'  => '',
+			'short_description' => '', // Optional. Used instead of the start of the description when the podcast sends short descriptions.
 			'status'      => 'draft', // draft | published.
 			'published'   => 0,       // Unix time shown as the episode's date.
 			'season'      => 0,
@@ -221,6 +224,8 @@ class PodPub_Episodes {
 			$errors[] = 'The description is too long (the limit is ' . self::MAX_DESCRIPTION . ' characters).';
 		}
 		$data['description'] = $desc;
+
+		$data['short_description'] = mb_substr( trim( PodPub_Details::xml_clean( sanitize_textarea_field( $get( 'short_description' ) ) ) ), 0, self::MAX_SHORT );
 
 		$notes = self::clean_show_notes( $get( 'show_notes' ) );
 		if ( mb_strlen( $notes ) > self::MAX_SHOW_NOTES ) {
@@ -1079,24 +1084,73 @@ class PodPub_Episodes {
 	 * @param int    $now        Unix time.
 	 * @return array
 	 */
+	/**
+	 * The first part of a description, for a short description: the whole text if it fits,
+	 * otherwise up to the last full sentence in the limit (when that keeps at least 40% of it),
+	 * otherwise up to the last whole word followed by an ellipsis.
+	 *
+	 * @param string $text Plain text.
+	 * @param int    $max  Longest result in characters.
+	 * @return string
+	 */
+	public static function short_text( $text, $max = self::MAX_SHORT ) {
+		$t = trim( preg_replace( '/\s+/u', ' ', (string) $text ) );
+		if ( mb_strlen( $t ) <= $max ) {
+			return $t;
+		}
+		$cut = mb_substr( $t, 0, $max );
+		if ( preg_match( '/^(.{' . (int) ceil( $max * 0.4 ) . ',}[.!?])(?:\s|$)/us', $cut, $m ) ) {
+			return $m[1];
+		}
+		$cut = mb_substr( $t, 0, $max - 1 );
+		if ( ' ' !== mb_substr( $t, $max - 1, 1 ) ) {
+			$cut = preg_replace( '/\s+\S*$/u', '', $cut );
+		}
+		return rtrim( $cut, " ,;:-\xE2\x80\x93\xE2\x80\x94" ) . "\xE2\x80\xA6";
+	}
+
+	/**
+	 * What the feed's description holds for an episode.
+	 *
+	 * @param array  $d        Episode details.
+	 * @param string $mode     'full' or 'short' (the podcast's setting).
+	 * @param string $post_url The episode's page, '' when it has none.
+	 * @return string
+	 */
+	public static function feed_description( $d, $mode, $post_url ) {
+		if ( 'short' !== $mode ) {
+			return $d['description'];
+		}
+		$s = '' !== trim( $d['short_description'] ) ? trim( $d['short_description'] ) : self::short_text( $d['description'] );
+		if ( '' !== $post_url ) {
+			$s .= "\n\nFull show notes: " . $post_url;
+		}
+		return $s;
+	}
+
 	public static function feed_items( $podcast_id, $root_url, $now ) {
 		$items = array();
 		if ( '' === $root_url || '' === PodPub_Feeds::dir_name( $podcast_id ) ) {
 			return $items;
 		}
+		$pd   = PodPub_Details::get( $podcast_id );
+		$mode = isset( $pd['desc_mode'] ) ? $pd['desc_mode'] : 'full';
 		foreach ( self::all( $podcast_id ) as $post ) {
 			$d      = self::details( $post->ID );
 			$ep_dir = self::dir_name( $post->ID );
 			if ( 'published' !== $d['status'] || ! self::has_audio( $d ) || '' === $ep_dir || $d['published'] > $now ) {
 				continue;
 			}
-			$items[] = array_merge(
+			$post_url = PodPub_Posts::post_url( $post->ID );
+			$items[]  = array_merge(
 				$d,
 				array(
+					'description' => self::feed_description( $d, $mode, $post_url ),
+					'show_notes'  => ( 'short' === $mode && '' === trim( $d['show_notes'] ) ) ? '<p>' . nl2br( esc_html( $d['description'] ) ) . '</p>' : $d['show_notes'],
 					'image_url'     => '' !== $d['image'] ? $root_url . '/' . $ep_dir . '/' . $d['image'] : '',
 					'images_srcset' => PodPub_Images::srcset( $root_url . '/' . $ep_dir, $d['image'], $d['image_w'], $d['image_sizes'] ),
 					'chapters_href' => $d['chapters'] ? $root_url . '/' . $ep_dir . '/chapters.json' : $d['chapters_url'],
-					'post_url'  => PodPub_Posts::post_url( $post->ID ),
+					'post_url'  => $post_url,
 					'title'     => $post->post_title,
 					'audio_url' => '' !== $d['external_url'] ? $d['external_url'] : $root_url . '/' . $ep_dir . '/' . $d['audio'],
 				)
