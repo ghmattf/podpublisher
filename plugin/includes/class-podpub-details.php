@@ -62,6 +62,7 @@ class PodPub_Details {
 			'category'    => '',
 			'explicit'    => '', // yes | no. Blank until the owner chooses (the form requires a choice).
 			'keywords'    => '',
+			'desc_mode'   => 'full', // full = each episode's whole description in the feed; short = a short description and a link to the episode's page.
 			'op3'         => 0, // 1 = count downloads with OP3 (the feed's audio addresses get the OP3 prefix).
 			'type'        => 'episodic',
 			'author'      => '',
@@ -167,6 +168,7 @@ class PodPub_Details {
 		$data['explicit'] = $explicit;
 		$data['keywords'] = $text( 'keywords', 255 );
 		$data['op3']      = empty( $in['op3'] ) ? 0 : 1;
+		$data['desc_mode'] = 'short' === $get( 'desc_mode' ) ? 'short' : 'full';
 		$data['type']     = 'serial' === $get( 'type' ) ? 'serial' : 'episodic';
 		$data['author']   = $text( 'author', 255 );
 		$data['copyright'] = $text( 'copyright', 255 );

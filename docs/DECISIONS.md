@@ -192,3 +192,10 @@ What sovereignfeeds.com offers, from its site (2026-11-20): create a feed (requi
 - Not checked: a real WordPress and real servers; permissions of the web server user in the adopted folder.
 
 107. **Cloudflare message names the address (0.26.2).** The adopt report line about Cloudflare-hidden addresses now lists the restored address(es) (up to five, then "and N more") instead of saying "check the owner email below".
+
+108. **Short episode description with a link to the full show notes (0.27.0).**
+- Podcast setting `desc_mode` (Details tab, "Episode descriptions in the feed"): `full` (default, unchanged) or `short`.
+- Episode field `short_description` (optional, up to 280 characters). In `short` mode the feed's `<description>` is that field, or else the start of the description (`PodPub_Episodes::short_text`: the whole text if it fits, otherwise up to the last full sentence within 280 characters when that keeps at least 40%, otherwise the last whole word and an ellipsis), then a blank line and `Full show notes: <episode post address>`.
+- An episode with no post gets no link line (owner's choice). The scope is the whole podcast (owner's choice); there is no per-episode override.
+- `content:encoded` keeps the full show notes; with no show notes, in `short` mode it carries the full description so the full text still goes out. `itunes:summary` is only written when the Summary field is filled, as before (not made from the short text).
+- The post body and the podcast page are unchanged.
