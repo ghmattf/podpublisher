@@ -16,6 +16,9 @@ class PodPub_Feeds {
 	// An adopted feed is written back over its old file, at its old address (set by PodPub_Adopt).
 	const META_FEED_FILE = '_podpub_feed_file';
 	const META_FOLDER_KEY = '_podpub_folder_key';
+	/** Full path and public address of an adopted feed's own folder (used instead of a folder in the Podcast folder). */
+	const META_ROOT       = '_podpub_root';
+	const META_ROOT_URL   = '_podpub_root_url';
 	const META_FEED_SHA  = '_podpub_feed_sha';
 	const META_FEED_URL  = '_podpub_feed_url';
 
@@ -148,7 +151,7 @@ class PodPub_Feeds {
 			return $out;
 		}
 
-		$folder = PodPub_Storage::base_path() . '/' . $dir;
+		$folder = self::root_path( $id );
 		if ( $image ) {
 			$name = PodPub_Details::store_image( $file['tmp_name'], $folder, $image['ext'] );
 			if ( is_wp_error( $name ) ) {
@@ -164,8 +167,8 @@ class PodPub_Feeds {
 			}
 		}
 		if ( '' === $data['guid'] ) {
-			$base         = PodPub_Storage::base_url();
-			$data['guid'] = '' === $base ? PodPub_FeedXml::random_guid() : PodPub_FeedXml::guid_for_url( $base . '/' . $dir . '/' . $dir . '.xml' );
+			$feed_url     = self::feed_target( $id )['url'];
+			$data['guid'] = '' === $feed_url ? PodPub_FeedXml::random_guid() : PodPub_FeedXml::guid_for_url( $feed_url );
 		}
 		PodPub_Details::save( $id, $data );
 		if ( $r['title'] !== $post->post_title ) {
@@ -263,10 +266,11 @@ class PodPub_Feeds {
 			return array( 'file' => $file, 'url' => $url, 'custom' => true );
 		}
 		$dir  = self::dir_name( $id );
-		$base = PodPub_Storage::base_url();
+		$path = self::root_path( $id );
+		$base = self::root_url( $id );
 		return array(
-			'file'   => '' === $dir ? '' : PodPub_Storage::base_path() . '/' . $dir . '/' . $dir . '.xml',
-			'url'    => ( '' === $dir || '' === $base ) ? '' : $base . '/' . $dir . '/' . $dir . '.xml',
+			'file'   => ( '' === $dir || '' === $path ) ? '' : $path . '/' . $dir . '.xml',
+			'url'    => ( '' === $dir || '' === $base ) ? '' : $base . '/' . $dir . '.xml',
 			'custom' => false,
 		);
 	}
@@ -279,6 +283,48 @@ class PodPub_Feeds {
 	 */
 	public static function dir_name( $id ) {
 		return (string) get_post_meta( (int) $id, '_podpub_dir', true );
+	}
+
+	/**
+	 * Does this podcast keep its files in a folder of its own choosing (an adopted
+	 * feed's folder) instead of a folder inside the Podcast folder?
+	 *
+	 * @param int $id Record id.
+	 * @return bool
+	 */
+	public static function has_custom_root( $id ) {
+		return '' !== (string) get_post_meta( (int) $id, self::META_ROOT, true )
+			&& '' !== (string) get_post_meta( (int) $id, self::META_ROOT_URL, true );
+	}
+
+	/**
+	 * The full path of the folder holding this podcast's show art and episode folders.
+	 *
+	 * @param int $id Record id.
+	 * @return string '' when the podcast has no folder.
+	 */
+	public static function root_path( $id ) {
+		if ( self::has_custom_root( $id ) ) {
+			return rtrim( (string) get_post_meta( (int) $id, self::META_ROOT, true ), '/' );
+		}
+		$dir  = self::dir_name( $id );
+		$base = PodPub_Storage::base_path();
+		return ( '' === $dir || '' === $base ) ? '' : $base . '/' . $dir;
+	}
+
+	/**
+	 * The public address of root_path().
+	 *
+	 * @param int $id Record id.
+	 * @return string '' when it cannot be worked out.
+	 */
+	public static function root_url( $id ) {
+		if ( self::has_custom_root( $id ) ) {
+			return rtrim( (string) get_post_meta( (int) $id, self::META_ROOT_URL, true ), '/' );
+		}
+		$dir  = self::dir_name( $id );
+		$base = PodPub_Storage::base_url();
+		return ( '' === $dir || '' === $base ) ? '' : $base . '/' . $dir;
 	}
 
 	/**
@@ -296,6 +342,9 @@ class PodPub_Feeds {
 	public static function owns_folder( $id ) {
 		$dir  = self::dir_name( $id );
 		$base = PodPub_Storage::base_path();
+		if ( self::has_custom_root( $id ) ) {
+			return false; // An adopted feed's own folder is never ours to delete.
+		}
 		if ( '' === $dir || $dir !== PodPub_Storage::slug( $dir, '' ) || '' === $base ) {
 			return false;
 		}
@@ -370,11 +419,12 @@ class PodPub_Feeds {
 			return $out;
 		}
 		$dir  = self::dir_name( $id );
-		$base = PodPub_Storage::base_path();
-		$path = ( '' !== $dir && '' !== $base ) ? $base . '/' . $dir : '';
+		$path = self::root_path( $id );
 		$out['folder'] = $path;
 
-		if ( $delete_files ) {
+		if ( $delete_files && self::has_custom_root( $id ) ) {
+			$out['warnings'][] = 'No files were deleted: this podcast uses the folder ' . $path . ', which was already there when the feed was adopted. Delete the files you no longer want by hand.';
+		} elseif ( $delete_files ) {
 			if ( '' === $path || $dir !== PodPub_Storage::slug( $dir, '' ) ) {
 				$out['warnings'][] = 'The podcast\'s folder name is not a safe name, so its files were not deleted.';
 			} elseif ( ! is_dir( $path ) ) {
@@ -389,7 +439,7 @@ class PodPub_Feeds {
 		}
 
 		$target = self::feed_target( $id );
-		if ( $target['custom'] && $delete_files ) {
+		if ( $target['custom'] && $delete_files && ! self::has_custom_root( $id ) ) {
 			$out['warnings'][] = 'The feed file ' . $target['file'] . ' was adopted from outside the podcast\'s folder, so it was not deleted. A copy of the feed from before it was adopted may be next to it (.bak).';
 		}
 		if ( $delete_posts ) {

@@ -15,3 +15,10 @@ Wording is the owner's. Completed items are removed from this list (the history 
 
 
 56. Remove the editable "Podcast folder" and "Public address" settings; always use the default folder inside the WordPress uploads folder (the most secure option). Keep existing installs working (migration), and move the upload staging folder inside the Podcast folder.
+
+## New (2026-12-08)
+
+57. Feed download / backup option: let the owner download the current feed file (and a backup of the whole podcast folder or feed history) from the podcast page.
+
+## New (2026-12-08, night)
+

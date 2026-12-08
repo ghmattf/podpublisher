@@ -276,6 +276,7 @@ check( 'unknown podcast says not found', false !== strpos( $h, 'Podcast not foun
 // List page after a podcast was deleted: says what happened, once.
 $GLOBALS['trans']['podpub_notice_1'] = array( 'errors' => array(), 'warnings' => array( 'Some files could not be deleted.' ), 'episodes' => 3, 'files_deleted' => false, 'folder' => '/x/My_Show', 'deleted_podcast' => true );
 ob_start(); PodPub_Admin::render_list(); $h = ob_get_clean();
+check( 'list: the plugin version is shown beside the heading', false !== strpos( $h, 'Version test' ) );
 check( 'list page: delete notice (files left, feed keeps working) and warning', false !== strpos( $h, 'Podcast deleted (3 episodes removed)' ) && false !== strpos( $h, 'files were left on the server in /x/My_Show' ) && false !== strpos( $h, 'Some files could not be deleted.' ) );
 ob_start(); PodPub_Admin::render_list(); $h = ob_get_clean();
 check( 'list page: delete notice is shown only once', false === strpos( $h, 'Podcast deleted' ) );
@@ -304,6 +305,7 @@ ob_start(); PodPub_Admin::render_feed( 5 ); $h = ob_get_clean();
 check( 'location search: switched off in Settings, no search data on the list (rows still there)', false === strpos( $h, ' data-geo-ajax="' ) && false !== strpos( $h, 'podpub_p20[locations][0][name]' ) );
 $GLOBALS['opts']['podpub_settings'] = array();
 ob_start(); PodPub_Admin::render_settings(); $h = ob_get_clean();
+check( 'settings: the plugin version is shown at the top, above the form', false !== strpos( $h, 'Version test' ) && strpos( $h, 'Version test' ) < strpos( $h, '<form' ) );
 check( 'settings: location search tick box (on by default) and service address with the public default shown', false !== strpos( $h, 'name="podpub_settings[geo_enabled]" value="1" checked' ) && false !== strpos( $h, 'name="podpub_settings[geo_url]"' ) && false !== strpos( $h, 'placeholder="https://nominatim.openstreetmap.org"' ) && false !== strpos( $h, 'one request per second' ) );
 $s = PodPub_Admin::sanitize_settings( array( 'geo_enabled' => '1', 'geo_url' => 'https://geo.example.org/' ) );
 check( 'settings: a valid https service address is kept (trailing slash dropped)', $s['geo_url'] === 'https://geo.example.org' && $s['geo_enabled'] === 1 );

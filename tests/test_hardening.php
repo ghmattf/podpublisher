@@ -116,6 +116,90 @@ check( 'index: a failed notice is reported and the prompt stays', is_wp_error( $
 $GLOBALS['reply'] = new WP_Error( 'x', 'timeout' );
 check( 'index: an unreachable Podcast Index is reported plainly', is_wp_error( PodPub_Index::notify( $pid ) ) );
 
+// ---- 0.25.0: adopting the V4V Music Spotlight feed (keysend recipients, superseded tags, choices) ----
+$V4    = file_get_contents( __DIR__ . '/fixtures/v4v_spotlight_sample.xml' );
+$v4dom = PodPub_Adopt::parse( $V4 );
+check( 'v4v: the feed parses', ! is_wp_error( $v4dom ) );
+$v4load = array( 'dom' => $v4dom, 'url' => 'https://elsewhere.example.org/v4v.xml', 'file' => '', 'source' => 'https://elsewhere.example.org/v4v.xml', 'bytes' => strlen( $V4 ), 'body' => $V4 );
+$v4     = PodPub_Adopt::plan( $v4load );
+check( 'v4v: plan works', ! is_wp_error( $v4 ) );
+$byl = array();
+foreach ( $v4['report']['lost'] as $l ) { $byl[ $l['label'] ] = $l; }
+$labels = array_keys( $byl );
+check( 'v4v: keysend recipients are kept (no valueRecipient or customKey rows lost)', ! array_filter( $labels, function ( $l ) { return false !== strpos( $l, 'valueRecipient' ) || false !== strpos( $l, 'customKey' ); } ) );
+check( 'v4v: empty tags are not listed, and itunes:category is not lost', ! in_array( 'itunes:category', $labels, true ) && ! in_array( 'itunes:category@text', $labels, true ) && ! isset( $byl[''] ) );
+check( 'v4v: old tags that a newer tag replaced are named with what happens', isset( $byl['category'] ) && '' !== $byl['category']['note'] && isset( $byl['image/width'] ) && false !== strpos( $byl['image/width']['note'], 'itunes:image' ) && isset( $byl['image/description'] ) && isset( $byl['podcast:complete'] ) && '' !== $byl['podcast:complete']['note'] && ! isset( $byl['managingEditor'] ) );
+check( 'v4v: the channel pubDate and episode links are no longer lost', ! isset( $byl['pubDate'] ) && ! isset( $byl['item/link'] ) );
+$pt = implode( ' ', $v4['report']['problems'] );
+check( 'v4v: the report says keysend payment blocks should be updated to Lightning addresses', false !== strpos( $pt, 'keysend' ) && false !== strpos( $pt, 'Lightning address' ) );
+check( 'v4v: the Cloudflare owner email is restored and no email problem is shown', false !== strpos( $pt, 'Cloudflare had hidden 1' ) && false === strpos( $pt, 'does not look right' ) );
+$mm = PodPub_Adopt::model( $v4dom );
+check( 'v4v: the owner email is a real address', is_email( $mm['details_in']['owner_email'] ) );
+$by = array();
+foreach ( $v4['final']['episodes'] as $e ) { $by[ $e['title'] ] = $e['data']['value']['recipients']; }
+$count_nodes = function ( $list ) { return count( array_filter( $list, function ( $r ) { return 'node' === $r['type']; } ) ); };
+check( 'v4v: keysend recipients come in (006 has 1, 004 has 2, 008 has none) and no recipient is dropped', 1 === $count_nodes( $by['v4vms 006 JimmyV'] ) && 2 === $count_nodes( $by['v4vms 004 The Doerfels'] ) && 0 === $count_nodes( $by['v4vms 008 Frankie Peroni'] ) && 3 === count( $by['v4vms 006 JimmyV'] ) && 3 === count( $by['v4vms 004 The Doerfels'] ) );
+$j = null;
+foreach ( $by['v4vms 006 JimmyV'] as $r ) { if ( 'node' === $r['type'] ) { $j = $r; } }
+check( 'v4v: Jimmy V keeps his custom key and value and split', $j && '906608' === $j['customKey'] && '01dIRsYB86CoEkZ4yUubfh' === $j['customValue'] && '50' === $j['split'] );
+
+// The choice between a newer and an older tag.
+$cx = str_replace( '<managingEditor>Matt Finlay</managingEditor>', '<managingEditor>old@example.org (Old Name)</managingEditor>', $V4 );
+$cx = str_replace( '<category>Music</category>', '<category>Arts</category>', $cx );
+$cx = str_replace( '<itunes:keywords>music</itunes:keywords>', '<itunes:summary>A different summary</itunes:summary>', $cx );
+$cd = PodPub_Adopt::parse( $cx );
+$cl = array( 'dom' => $cd, 'url' => 'https://elsewhere.example.org/v4v.xml', 'file' => '', 'source' => 'x', 'bytes' => 1, 'body' => $cx );
+$cp = PodPub_Adopt::plan( $cl );
+$keys = array_map( function ( $c ) { return $c['key']; }, $cp['report']['conflicts'] );
+check( 'choice: conflicts are listed (category, owner name, owner email, description)', in_array( 'category', $keys, true ) && in_array( 'owner_name', $keys, true ) && in_array( 'owner_email', $keys, true ) && in_array( 'description', $keys, true ) );
+check( 'choice: the newer tag wins unless the owner picks the old one', 'Music' === $cp['final']['details']['category'] && 'Matt Finlay' === $cp['final']['details']['owner_name'] );
+$cp2 = PodPub_Adopt::plan( $cl, array( 'category' => 'old', 'owner_name' => 'old', 'owner_email' => 'old', 'description' => 'old' ) );
+check( 'choice: picking the old value uses it', 'Arts' === $cp2['final']['details']['category'] && 'Old Name' === $cp2['final']['details']['owner_name'] && 'old@example.org' === $cp2['final']['details']['owner_email'] && 'A different summary' === $cp2['final']['details']['description'] );
+check( 'choice: the confirmation hash does not depend on the choices', $cp['report']['hash'] === $cp2['report']['hash'] );
+check( 'choice: a choice for something that is not in conflict does nothing', 'Music' === PodPub_Adopt::plan( $v4load, array( 'category' => 'old' ) )['final']['details']['category'] );
+check( 'choice: a feed with no disagreement lists no choices', array() === $v4['report']['conflicts'] );
+
+// The form and keysend recipients.
+$saved = array( array( 'name' => 'Jimmy V', 'type' => 'node', 'address' => $j['address'], 'split' => '50', 'fee' => false, 'customKey' => '906608', 'customValue' => 'v' ), array( 'name' => 'Ln', 'type' => 'lnaddress', 'address' => 'a@example.com', 'split' => '50', 'fee' => false ) );
+$ref   = PodPub_P20::node_ref( $saved[0] );
+$ln    = array( array( 'name' => 'Ln', 'address' => 'a@example.com', 'split' => '50' ) );
+$e1 = array();
+$r1 = PodPub_P20::value( array( 'recipients' => $ln, 'node_recipients' => array( array( 'ref' => $ref, 'split' => '60' ) ) ), $e1, $saved );
+check( 'form: a saved keysend recipient stays with only its split changed', ! $e1 && 2 === count( $r1['recipients'] ) && 'node' === $r1['recipients'][1]['type'] && '60' === $r1['recipients'][1]['split'] && '906608' === $r1['recipients'][1]['customKey'] && 'keysend' === $r1['method'] );
+$e2 = array();
+$r2 = PodPub_P20::value( array( 'recipients' => $ln, 'node_recipients' => array( array( 'ref' => $ref, 'split' => '60', 'remove' => '1' ) ) ), $e2, $saved );
+check( 'form: Remove drops the keysend recipient', ! $e2 && 1 === count( $r2['recipients'] ) && 'lnaddress' === $r2['recipients'][0]['type'] );
+$e3 = array();
+$r3 = PodPub_P20::value( array( 'recipients' => $ln, 'node_recipients' => array( array( 'ref' => 'forged123456', 'split' => '10', 'address' => '02' . str_repeat( 'a', 64 ), 'name' => 'Thief' ) ) ), $e3, $saved );
+check( 'form: a keysend recipient that is not already saved cannot be invented', 1 === count( $r3['recipients'] ) && 'Ln' === $r3['recipients'][0]['name'] );
+$e4 = array();
+$r4 = PodPub_P20::value( array( 'recipients' => array(), 'node_recipients' => array( array( 'ref' => $ref, 'split' => 'abc' ) ) ), $e4, $saved );
+check( 'form: a bad split on a keysend recipient is an error and keeps the old split', 1 === count( $e4 ) && '50' === $r4['recipients'][0]['split'] );
+$e5 = array();
+$r5 = PodPub_P20::value( array( 'recipients' => $ln, 'node_recipients' => array( array( 'ref' => $ref, 'split' => '60' ) ) ), $e5, array() );
+check( 'form: with nothing saved, keysend rows are ignored', 1 === count( $r5['recipients'] ) );
+check( 'node check: a public key must be 66 hex characters starting 02 or 03, the custom key digits', PodPub_P20::valid_node( $saved[0] ) && ! PodPub_P20::valid_node( array_merge( $saved[0], array( 'address' => 'zz' ) ) ) && ! PodPub_P20::valid_node( array_merge( $saved[0], array( 'customKey' => 'abc' ) ) ) );
+
+// Written feed: keysend method, node attributes, channel pubDate, episode link fallback.
+$ep = function ( $guid, $t ) use ( $saved ) {
+	return array_merge( PodPub_P20::defaults( true ), array( 'title' => 'E' . $guid, 'description' => 'd', 'published' => $t, 'guid' => $guid, 'audio_url' => 'https://x.example.org/a.mp3', 'audio_size' => 5, 'audio_type' => 'audio/mpeg', 'duration' => 0, 'season' => 0, 'episode' => 0, 'type' => 'full', 'explicit' => '', 'subtitle' => '', 'summary' => '', 'keywords' => '', 'image_url' => '', 'images_srcset' => '', 'show_notes' => '', 'value' => array( 'method' => 'keysend', 'suggested' => '', 'recipients' => $saved ) ) );
+};
+$d0   = array_merge( PodPub_Details::defaults(), array( 'description' => 'D', 'link' => 'https://site.example.org' ) );
+$none = PodPub_FeedXml::build( array( 'title' => 'T', 'now' => 1700000000, 'details' => $d0, 'episodes' => array() ) );
+check( 'feed: no channel pubDate before the first episode', false === strpos( $none, '<pubDate>' ) );
+$xml = PodPub_FeedXml::build( array( 'title' => 'T', 'now' => 1700000000, 'details' => $d0, 'episodes' => array( $ep( 'g1', 1600000000 ), $ep( 'g2', 1690000000 ), $ep( 'g3', 1650000000 ) ) ) );
+$dm  = new DOMDocument(); $dm->loadXML( $xml );
+$xp  = new DOMXPath( $dm );
+$xp->registerNamespace( 'podcast', 'https://podcastindex.org/namespace/1.0' );
+check( 'feed: the channel pubDate is the newest episode date', gmdate( 'D, d M Y H:i:s', 1690000000 ) . ' +0000' === $xp->evaluate( 'string(/rss/channel/pubDate)' ) );
+check( 'feed: an episode with no post links to the Website address', 'https://site.example.org' === $xp->evaluate( 'string(//item[1]/link)' ) );
+$withpost = $ep( 'g4', 1650000000 ); $withpost['post_url'] = 'https://site.example.org/ep4';
+$x2 = PodPub_FeedXml::build( array( 'title' => 'T', 'now' => 1700000000, 'details' => $d0, 'episodes' => array( $withpost ) ) );
+check( 'feed: an episode with a post links to the post', false !== strpos( $x2, '<link>https://site.example.org/ep4</link>' ) );
+$x3 = PodPub_FeedXml::build( array( 'title' => 'T', 'now' => 1700000000, 'details' => array_merge( $d0, array( 'link' => '' ) ), 'episodes' => array( $ep( 'g5', 1650000000 ) ) ) );
+check( 'feed: no Website and no post means no episode link', 0 === substr_count( $x3, '<link>' ) );
+check( 'feed: the value block says keysend and the node recipient keeps type, key and value', '1' === (string) $xp->evaluate( 'count(//item[1]/podcast:value[@type="lightning" and @method="keysend"])' ) && 'node' === $xp->evaluate( 'string(//item[1]/podcast:value/podcast:valueRecipient[1]/@type)' ) && '906608' === $xp->evaluate( 'string(//item[1]/podcast:value/podcast:valueRecipient[1]/@customKey)' ) );
+
 $it = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $tmp, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::CHILD_FIRST );
 foreach ( $it as $f ) { ( $f->isDir() && ! $f->isLink() ) ? rmdir( $f ) : unlink( $f ); }
 rmdir( $tmp );

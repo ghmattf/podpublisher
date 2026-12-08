@@ -446,6 +446,7 @@ class PodPub_Admin {
 .podpub-feedline{margin:8px 0 2px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .podpub-feedline code{background:var(--pp-soft);padding:3px 8px;border-radius:4px;word-break:break-all}
 .podpub-meta{color:var(--pp-muted);margin-top:4px}
+.podpub-version{color:var(--pp-muted);font-size:13px;margin:0 8px 0 0}
 .podpub-pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:20px;background:#f0f0f1;color:var(--pp-text);border:1px solid transparent}
 .podpub-pill--ok{background:#edfaef;color:#005c12;border-color:#b8e6bf}
 .podpub-pill--warn{background:#fcf9e8;color:#614a00;border-color:#f0d980}
@@ -1098,6 +1099,19 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			array( 'key' => 'split', 'label' => 'Split', 'type' => 'text', 'class' => 'small-text' ),
 			array( 'key' => 'fee', 'label' => 'Fee', 'type' => 'check' ),
 		), PodPub_P20::MAX_RECIPIENTS );
+		$noderows = array_values( array_filter( $d['value']['recipients'], function ( $r ) {
+			return PodPub_P20::is_node( $r );
+		} ) );
+		if ( $noderows ) {
+			echo '<h4>Keysend recipients (kept from the adopted feed)</h4><p class="description">These were in the feed you adopted and are written back exactly as they were. You can change a split or remove one, but not edit anything else. To change one, tick Remove, save, and add the recipient above as a Lightning address instead. Apps are moving to Lightning addresses.</p>';
+			echo '<table class="widefat striped podpub-table" style="max-width:900px"><thead><tr><th>Name</th><th>Node public key</th><th>Custom key</th><th>Custom value</th><th>Split</th><th>Remove</th></tr></thead><tbody>';
+			foreach ( $noderows as $i => $nr ) {
+				$nm = esc_attr( $prefix . '[node_recipients][' . $i . ']' );
+				echo '<tr><td>' . esc_html( $nr['name'] ) . '<input type="hidden" name="' . $nm . '[ref]" value="' . esc_attr( PodPub_P20::node_ref( $nr ) ) . '"></td><td><code style="word-break:break-all">' . esc_html( $nr['address'] ) . '</code></td><td>' . esc_html( isset( $nr['customKey'] ) ? $nr['customKey'] : '' ) . '</td><td>' . esc_html( isset( $nr['customValue'] ) ? $nr['customValue'] : '' ) . '</td>';
+				echo '<td><input type="text" class="small-text" name="' . $nm . '[split]" value="' . esc_attr( $nr['split'] ) . '"></td><td><input type="checkbox" name="' . $nm . '[remove]" value="1"></td></tr>';
+			}
+			echo '</tbody></table>';
+		}
 
 		if ( $item ) {
 			echo '<h3>Value time splits</h3><p class="description">For part of this episode, send a share of the payment to another podcast (for example a song or a guest\'s show). Times are seconds, minutes:seconds or hours:minutes:seconds. Needs the payments above. Remote start is where in the other episode the part begins; percentage is the share of the payment that goes to the other podcast (empty means 100).</p>';
@@ -1322,16 +1336,15 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		$ex = $v( 'explicit', $d['explicit'] );
 		echo '<tr><th scope="row"><label for="ep_ex">Explicit *</label></th><td><select id="ep_ex" name="podpub_ep[explicit]" required><option value=""' . selected( $ex, '', false ) . '>Choose&hellip;</option><option value="yes"' . selected( $ex, 'yes', false ) . '>Yes, this episode is explicit</option><option value="no"' . selected( $ex, 'no', false ) . '>No, it is not</option></select></td></tr>';
 		echo '<tr><th scope="row"><label for="ep_img">Episode picture</label></th><td>';
-		if ( $post && '' !== $d['image'] && '' !== PodPub_Storage::base_url() ) {
-			echo '<p><img src="' . esc_url( PodPub_Storage::base_url() . '/' . PodPub_Feeds::dir_name( $id ) . '/' . PodPub_Episodes::dir_name( $eid ) . '/' . $d['image'] ) . '" alt="" style="max-width:120px;height:auto"> <label><input type="checkbox" name="podpub_ep[remove_image]" value="1"> Remove it</label></p>';
+		if ( $post && '' !== $d['image'] && '' !== PodPub_Feeds::root_url( $id ) ) {
+			echo '<p><img src="' . esc_url( PodPub_Feeds::root_url( $id ) . '/' . PodPub_Episodes::dir_name( $eid ) . '/' . $d['image'] ) . '" alt="" style="max-width:120px;height:auto"> <label><input type="checkbox" name="podpub_ep[remove_image]" value="1"> Remove it</label></p>';
 		}
 		self::render_chunk_input( 'image', 'podpub_ep_image', 'podpub_ep[image_staged]', 'image/jpeg,image/png,image/gif', $v( 'image_staged', '' ), 'ep_img' );
 		echo '<p class="description">Optional. JPEG, PNG or GIF, square, 1400 to 3000 pixels. Smaller copies are made automatically for apps to use (not for a GIF). Without one, apps use the podcast\'s show art.</p></td></tr>';
 		echo '<tr><th scope="row"><label for="ep_notes">Show notes</label></th><td><textarea id="ep_notes" name="podpub_ep[show_notes]" rows="8" class="large-text code">' . esc_textarea( $v( 'show_notes', $d['show_notes'] ) ) . '</textarea><p class="description">Optional. Links and simple formatting only (a, b, strong, i, em, br, p, ul, ol, li, h2-h4, blockquote); anything else is removed.</p></td></tr>';
 		// Audio: three ways to give the episode its audio file.
-		$pd       = PodPub_Feeds::dir_name( $id );
 		$ed       = PodPub_Episodes::dir_name( $eid );
-		$url      = PodPub_Storage::base_url();
+		$url      = PodPub_Feeds::root_url( $id );
 		$src_now  = $v( 'audio_source', $d['audio_source'] ? $d['audio_source'] : ( '' !== $d['audio'] ? 'upload' : 'upload' ) );
 		$has_audio   = PodPub_Episodes::has_audio( $d );
 		$staged_id   = $v( 'audio_staged', '' );
@@ -1346,7 +1359,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			}
 			echo ' (' . esc_html( $d['audio_size'] ? size_format( $d['audio_size'] ) : 'size unknown' ) . ', ' . esc_html( $d['audio_type'] ) . ')';
 			if ( '' !== $d['audio'] && '' !== $url ) {
-				echo ' <a class="button button-small" href="' . esc_url( $url . '/' . $pd . '/' . $ed . '/' . $d['audio'] ) . '" target="_blank" rel="noopener">Open</a>';
+				echo ' <a class="button button-small" href="' . esc_url( $url . '/' . $ed . '/' . $d['audio'] ) . '" target="_blank" rel="noopener">Open</a>';
 			}
 			echo '</p><p class="podpub-audio-dur">Duration: ' . esc_html( $d['duration'] ? PodPub_Episodes::format_duration( $d['duration'] ) : 'not known' ) . '</p>';
 		} else {
@@ -1375,7 +1388,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '<div data-podpub-src="folder">';
 		if ( $eid ) {
 			$files = PodPub_Episodes::list_folder_audio( $id, $eid );
-			echo '<p>Copy the audio file (for example by FTP) into this folder: <code>' . esc_html( PodPub_Storage::base_path() . '/' . $pd . '/' . $ed ) . '</code></p>';
+			echo '<p>Copy the audio file (for example by FTP) into this folder: <code>' . esc_html( PodPub_Feeds::root_path( $id ) . '/' . $ed ) . '</code></p>';
 			if ( $files ) {
 				echo '<p><select name="podpub_ep[audio_pick]"><option value="">Choose a file&hellip;</option>';
 				foreach ( $files as $f ) {
@@ -1493,6 +1506,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '<div class="wrap podpub">';
 		self::assets();
 		echo '<h1 class="wp-heading-inline">PodPublisher</h1>';
+		echo ' <span class="podpub-version">Version ' . esc_html( PODPUB_VERSION ) . '</span>';
 		echo ' <a href="' . esc_url( self::list_url( array( 'action' => 'new' ) ) ) . '" class="page-title-action">New podcast</a>';
 		echo ' <a href="' . esc_url( self::list_url( array( 'action' => 'import' ) ) ) . '" class="page-title-action">Adopt a feed</a>';
 		echo '<hr class="wp-header-end">';
@@ -1587,8 +1601,10 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '<input type="hidden" name="action" value="podpub_delete_podcast"><input type="hidden" name="podpub_id" value="' . (int) $id . '">';
 		wp_nonce_field( 'podpub_delete_podcast' );
 		echo '<p>Removes this podcast and all of its episodes from PodPublisher.</p>';
-		if ( '' !== $dir ) {
-			echo '<p><label><input type="checkbox" name="podpub_delete_files" value="1"> Also delete its folder on the server: <code>' . esc_html( PodPub_Storage::base_path() . '/' . $dir ) . '</code> (the feed file, show art, and every episode folder with its audio, chapters and other files)</label></p>';
+		if ( PodPub_Feeds::has_custom_root( $id ) ) {
+			echo '<p class="description">This podcast uses the folder <code>' . esc_html( PodPub_Feeds::root_path( $id ) ) . '</code>, which was already on the server when the feed was adopted. Its files are never deleted by PodPublisher; they stay where they are.</p>';
+		} elseif ( '' !== $dir ) {
+			echo '<p><label><input type="checkbox" name="podpub_delete_files" value="1"> Also delete its folder on the server: <code>' . esc_html( PodPub_Feeds::root_path( $id ) ) . '</code> (the feed file, show art, and every episode folder with its audio, chapters and other files)</label></p>';
 			echo '<p class="description">Left unticked, the files stay on the server and the feed address keeps working, so listeners are not cut off. Ticked, they are gone for good.</p>';
 		}
 		echo '<p><label><input type="checkbox" name="podpub_delete_posts" value="1"> Also move the WordPress posts of its episodes, and its page, to the trash</label></p>';
@@ -1602,16 +1618,15 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			echo '<div class="podpub-empty"><p style="font-size:15px;margin-top:0"><strong>No podcasts yet.</strong></p><p>Use <strong>New podcast</strong> to start one, or <strong>Adopt a feed</strong> to bring in one already on your server.</p></div>';
 			return;
 		}
-		$base = PodPub_Storage::base_url();
 		echo '<div class="podpub-grid">';
 		foreach ( $feeds as $feed ) {
 			$url = add_query_arg( 'page', self::SLUG_FEED . (int) $feed->ID, admin_url( 'admin.php' ) );
 			$d   = PodPub_Details::get( $feed->ID );
-			$dir = PodPub_Feeds::dir_name( $feed->ID );
-			$n   = count( PodPub_Episodes::all( $feed->ID ) );
+			$base = PodPub_Feeds::root_url( $feed->ID );
+			$n    = count( PodPub_Episodes::all( $feed->ID ) );
 			echo '<a class="podpub-podcast" href="' . esc_url( $url ) . '"><span class="podpub-hero-art">';
-			if ( '' !== $d['image'] && '' !== $base && '' !== $dir ) {
-				echo '<img src="' . esc_url( $base . '/' . $dir . '/' . $d['image'] ) . '" alt="">';
+			if ( '' !== $d['image'] && '' !== $base ) {
+				echo '<img src="' . esc_url( $base . '/' . $d['image'] ) . '" alt="">';
 			}
 			echo '</span><span><strong>' . esc_html( $feed->post_title ) . '</strong><span class="podpub-meta">' . (int) $n . ( 1 === $n ? ' episode' : ' episodes' ) . '</span></span></a>';
 		}
@@ -1680,12 +1695,18 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '<li>The podcast and episode ids (guids) are kept, so directories and apps see the same show.</li></ul>';
 		if ( ! empty( $r['target']['in_place'] ) ) {
 			echo '<p>The feed will be rewritten <strong>in place</strong> at <code>' . esc_html( $r['target']['url'] ) . '</code>, so its address does not change. A backup copy of the old file (.bak) is made first.</p>';
+			if ( ! empty( $r['target']['subfolder'] ) ) {
+				echo '<p>Its folder (<code>' . esc_html( $r['target']['root'] ) . '</code>) is shared with other files, so a new subfolder named after the podcast will be made inside it. New episodes and show art go there; the audio of the episodes already in the feed stays where it is.</p>';
+			} else {
+				echo '<p>Its folder, <code>' . esc_html( $r['target']['root'] ) . '</code>, becomes the podcast\'s folder: new episodes get their own folder inside it' . ( ! empty( $r['matched'] ) ? ', and ' . (int) $r['matched'] . ' existing episode' . ( 1 === (int) $r['matched'] ? '' : 's' ) . ' with audio already in a folder there will use that folder and file as they are' : '' ) . '. Nothing is moved, and PodPublisher never deletes this folder.</p>';
+			}
 		} elseif ( ! empty( $r['target']['not_plain'] ) ) {
 			echo '<p>The address leads to a file on this server that is not a plain feed file (a .xml or .rss file holding exactly this feed), for example a script that makes the feed. PodPublisher will <strong>not</strong> overwrite it. A new feed will be written in the Podcast folder; you will need to point listeners to the new address.</p>';
 		} else {
 			echo '<p>The feed cannot be rewritten where it is (it is on another site or the file is not writable). A new feed will be written in the Podcast folder; you will need to point listeners to the new address.</p>';
 		}
 		$needs = ! empty( $r['problems'] ) || ! empty( $r['lost'] );
+		$conflicts = ! empty( $r['conflicts'] ) ? $r['conflicts'] : array();
 		if ( ! empty( $r['problems'] ) ) {
 			echo '<h4>Things that will change</h4><ul style="list-style:disc;margin-left:20px">';
 			foreach ( $r['problems'] as $m ) {
@@ -1694,15 +1715,23 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			echo '</ul>';
 		}
 		if ( ! empty( $r['lost'] ) ) {
-			echo '<h4>Tags in the old feed that would be lost</h4><table class="widefat striped podpub-table" style="max-width:900px"><thead><tr><th>Tag</th><th>In old feed</th><th>In new feed</th><th>Example</th></tr></thead><tbody>';
+			echo '<h4>Tags in the old feed that would be lost</h4><table class="widefat striped podpub-table" style="max-width:900px"><thead><tr><th>Tag</th><th>In old feed</th><th>In new feed</th><th>Example</th><th>What happens</th></tr></thead><tbody>';
 			foreach ( $r['lost'] as $l ) {
-				echo '<tr><td>' . esc_html( $l['label'] ) . '</td><td>' . (int) $l['old'] . '</td><td>' . (int) $l['new'] . '</td><td>' . esc_html( (string) $l['sample'] ) . '</td></tr>';
+				echo '<tr><td>' . esc_html( $l['label'] ) . '</td><td>' . (int) $l['old'] . '</td><td>' . (int) $l['new'] . '</td><td>' . esc_html( (string) $l['sample'] ) . '</td><td>' . esc_html( isset( $l['note'] ) ? (string) $l['note'] : '' ) . '</td></tr>';
 			}
 			echo '</tbody></table>';
 		} else {
 			echo '<p>Nothing in the old feed would be lost.</p>';
 		}
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="margin-top:12px">';
+		if ( $conflicts ) {
+			echo '<h4>Choose which value to use</h4><p class="description">The feed gives two different values, one in a newer tag and one in an older tag. Pick the one you want. The newer tag\'s value is chosen unless you change it.</p>';
+			foreach ( $conflicts as $c ) {
+				echo '<fieldset style="margin:8px 0"><legend><strong>' . esc_html( $c['label'] ) . '</strong></legend>';
+				echo '<label><input type="radio" name="podpub_choice[' . esc_attr( $c['key'] ) . ']" value="new" checked> ' . esc_html( (string) $c['new'] ) . '</label><br>';
+				echo '<label><input type="radio" name="podpub_choice[' . esc_attr( $c['key'] ) . ']" value="old"> ' . esc_html( (string) $c['old'] ) . '</label></fieldset>';
+			}
+		}
 		echo '<input type="hidden" name="action" value="podpub_adopt_confirm"><input type="hidden" name="podpub_source" value="' . esc_attr( $source ) . '"><input type="hidden" name="podpub_hash" value="' . esc_attr( $r['hash'] ) . '">';
 		wp_nonce_field( 'podpub_adopt_confirm' );
 		if ( $needs ) {
@@ -1781,7 +1810,15 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		$source = isset( $_POST['podpub_source'] ) ? trim( (string) wp_unslash( $_POST['podpub_source'] ) ) : '';
 		$hash   = isset( $_POST['podpub_hash'] ) ? sanitize_key( wp_unslash( $_POST['podpub_hash'] ) ) : '';
 		$loaded = PodPub_Adopt::load( $source );
-		$result = is_wp_error( $loaded ) ? $loaded : PodPub_Adopt::commit( $loaded, $hash );
+		$choices = array();
+		if ( isset( $_POST['podpub_choice'] ) && is_array( $_POST['podpub_choice'] ) ) {
+			foreach ( wp_unslash( $_POST['podpub_choice'] ) as $ck => $cv ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+				if ( is_string( $ck ) && 'old' === $cv ) {
+					$choices[ sanitize_key( $ck ) ] = 'old';
+				}
+			}
+		}
+		$result  = is_wp_error( $loaded ) ? $loaded : PodPub_Adopt::commit( $loaded, $hash, $choices );
 		if ( is_wp_error( $result ) ) {
 			set_transient( $key, array( 'adopt_error' => $result->get_error_message() ), 120 );
 			wp_safe_redirect( self::list_url( array( 'action' => 'import' ) ) );
@@ -1878,7 +1915,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 
 		$dir  = PodPub_Feeds::dir_name( $id );
 		$d    = PodPub_Details::get( $id );
-		$base = PodPub_Storage::base_url();
+		$base = PodPub_Feeds::root_url( $id );
 		$tgt  = PodPub_Feeds::feed_target( $id );
 		$eps  = PodPub_Episodes::all( $id );
 		$pub  = 0;
@@ -1896,8 +1933,8 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		);
 		$pill = $pills[ isset( $pills[ $st['state'] ] ) ? $st['state'] : 'none' ];
 		echo '<div class="podpub-hero">';
-		if ( '' !== $d['image'] && '' !== $base && '' !== $dir ) {
-			echo '<div class="podpub-hero-art"><img src="' . esc_url( $base . '/' . $dir . '/' . $d['image'] ) . '" alt=""></div>';
+		if ( '' !== $d['image'] && '' !== $base ) {
+			echo '<div class="podpub-hero-art"><img src="' . esc_url( $base . '/' . $d['image'] ) . '" alt=""></div>';
 		}
 		echo '<div class="podpub-hero-main">' . self::pill( $pill[0], $pill[1] ); // phpcs:ignore WordPress.Security.EscapeOutput
 		if ( '' !== $dir && '' !== $base ) {
@@ -1957,8 +1994,8 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		}
 		echo '</p></td></tr>';
 		echo '<tr><th scope="row"><label for="pp_img">Show art</label></th><td>';
-		if ( '' !== $d['image'] && '' !== $base && '' !== $dir ) {
-			echo '<p><img src="' . esc_url( $base . '/' . $dir . '/' . $d['image'] ) . '" alt="" style="max-width:150px;height:auto"></p>';
+		if ( '' !== $d['image'] && '' !== $base ) {
+			echo '<p><img src="' . esc_url( $base . '/' . $d['image'] ) . '" alt="" style="max-width:150px;height:auto"></p>';
 		}
 		self::render_chunk_input( 'image', 'podpub_image', 'podpub[image_staged]', 'image/jpeg,image/png,image/gif', '', 'pp_img' );
 		echo '<p class="description">JPEG, PNG or GIF, square, between 1400 x 1400 and 3000 x 3000 pixels, up to 10 MB. Saved in the podcast folder as cover.jpg, cover.png or cover.gif; smaller copies (300, 600, 1000 and 1500 pixels wide) are made automatically for apps to use (not for a GIF). Some directories (such as Apple Podcasts and Spotify) only take JPEG or PNG.</p></td></tr>';
@@ -1990,7 +2027,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		ob_start();
 		echo '<h2>Feed and files</h2><table class="form-table" role="presentation">';
 		if ( '' !== $dir ) {
-			echo '<tr><th scope="row">Files folder</th><td><code>' . esc_html( PodPub_Storage::base_path() . '/' . $dir ) . '</code></td></tr>';
+			echo '<tr><th scope="row">Files folder</th><td><code>' . esc_html( PodPub_Feeds::root_path( $id ) ) . '</code>' . ( PodPub_Feeds::has_custom_root( $id ) ? ' (the folder the feed was adopted from; PodPublisher never deletes it)' : '' ) . '</td></tr>';
 			if ( '' !== $base ) {
 				echo '<tr><th scope="row">Feed address</th><td><code>' . esc_html( $tgt['url'] ) . '</code>' . ( is_file( $tgt['file'] ) ? ' <a href="' . esc_url( $tgt['url'] ) . '" target="_blank" rel="noopener">Open feed</a>' : ' (not written yet: use Save and write feed)' ) . '</td></tr>';
 			}
@@ -2024,7 +2061,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			return;
 		}
 		$checked = PodPub_Settings::get( 'delete_data_on_uninstall' ) ? ' checked' : '';
-		echo '<div class="wrap podpub"><h1>PodPublisher settings</h1>';
+		echo '<div class="wrap podpub"><h1>PodPublisher settings</h1><p class="podpub-version">Version ' . esc_html( PODPUB_VERSION ) . '</p>';
 		self::assets();
 		settings_errors( 'podpub_settings' );
 		echo '<div class="podpub-box"><form method="post" action="options.php">';

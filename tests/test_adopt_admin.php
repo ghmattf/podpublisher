@@ -168,6 +168,32 @@ PodPub_FeedXml::write( $pid );
 ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
 check( 'pending: gone once the feed is written', false === strpos( $h, 'not in the feed file yet' ) );
 
+// ---- 0.25.0: choices between newer and older tags, keysend recipients on the form ----
+$cx = file_get_contents( __DIR__ . '/fixtures/v4v_spotlight_sample.xml' );
+$cx = str_replace( '<category>Music</category>', '<category>Arts</category>', $cx );
+$cx = preg_replace( '#<itunes:image href="[^"]*"/>\n#', '', $cx, 1 );
+$cx = preg_replace( '#<image>.*?</image>\n#s', '', $cx, 1 );
+$cxp = put( "$tmp/uploads/v4v.xml", $cx );
+$h = screen( $cxp );
+check( 'choices: the report asks which value to use, newer tag selected', false !== strpos( $h, 'Choose which value to use' ) && false !== strpos( $h, 'name="podpub_choice[category]" value="new" checked' ) && false !== strpos( $h, 'name="podpub_choice[category]" value="old"' ) );
+check( 'report: tags that were replaced say what happens, and keysend should be updated', false !== strpos( $h, 'What happens' ) && false !== strpos( $h, 'keysend' ) );
+preg_match( '/name="podpub_hash" value="([0-9a-f]{20})"/', $h, $hm );
+$to = confirm( array( 'podpub_source' => $cxp, 'podpub_hash' => $hm[1], 'podpub_confirm' => '1', 'podpub_choice' => array( 'category' => 'old' ) ) );
+preg_match( '/podpublisher-feed-(\d+)/', $to, $im );
+$nid = isset( $im[1] ) ? (int) $im[1] : 0;
+check( 'choices: confirming with the old value for the category uses it', $nid > 0 && 'Arts' === PodPub_Details::get( $nid )['category'] );
+ob_start(); PodPub_Admin::render_feed( $nid, 'e' . 0 ); $h = ob_get_clean();
+check( 'form: the podcast page shows no keysend table when the podcast block has none', false === strpos( $h, 'Keysend recipients (kept' ) );
+$feedfile = file_get_contents( PodPub_Feeds::feed_target( $nid )['file'] );
+check( 'adopted: the written feed keeps the keysend recipients with their custom key and value, and says keysend', false !== strpos( $feedfile, 'customKey="906608"' ) && false !== strpos( $feedfile, 'type="node"' ) && false !== strpos( $feedfile, 'method="keysend"' ) && false === strpos( $feedfile, 'method="lnaddress"' ) );
+$nd = array_merge( PodPub_P20::defaults( false ), array( 'value' => array( 'method' => 'keysend', 'suggested' => '', 'recipients' => array(
+	array( 'name' => 'Jimmy V', 'type' => 'node', 'address' => '03b6f613e88bd874177c28c6ad83b3baba43c4c656f56be1f8df84669556054b79', 'split' => '50', 'fee' => false, 'customKey' => '906608', 'customValue' => 'abc' ),
+	array( 'name' => 'Ln', 'type' => 'lnaddress', 'address' => 'a@example.com', 'split' => '50', 'fee' => false ),
+) ) ) );
+$rm = new ReflectionMethod( 'PodPub_Admin', 'render_p20_fields_raw' ); $rm->setAccessible( true );
+ob_start(); $rm->invoke( null, 'podpub_p20', $nd, array(), false ); $h = ob_get_clean();
+check( 'form: a keysend recipient is shown read-only, with only the split and Remove to change', false !== strpos( $h, 'Keysend recipients (kept from the adopted feed)' ) && false !== strpos( $h, '03b6f613e88bd874' ) && false !== strpos( $h, 'name="podpub_p20[node_recipients][0][split]" value="50"' ) && false !== strpos( $h, 'name="podpub_p20[node_recipients][0][remove]"' ) && false !== strpos( $h, 'name="podpub_p20[node_recipients][0][ref]"' ) && 0 === preg_match( '/name="podpub_p20\[node_recipients\]\[0\]\[(address|name)\]"/', $h ) );
+
 echo $fail ? "\nSOME FAILED\n" : "\nall ok\n";
 exec( 'rm -rf ' . escapeshellarg( $tmp ) );
 exit( $fail );

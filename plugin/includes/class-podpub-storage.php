@@ -266,13 +266,14 @@ class PodPub_Storage {
 	 *
 	 * @param string $podcast_dir Podcast folder name (from create_podcast_dir).
 	 * @param string $title       Episode title.
+	 * @param string $parent_path Full path of the podcast's folder when it is not inside the Podcast folder (an adopted feed's own folder).
 	 * @return string|WP_Error Folder name (not the full path).
 	 */
-	public static function create_episode_dir( $podcast_dir, $title ) {
+	public static function create_episode_dir( $podcast_dir, $title, $parent_path = '' ) {
 		if ( $podcast_dir !== self::slug( $podcast_dir, '' ) || '' === $podcast_dir ) {
 			return new WP_Error( 'podpub_storage', 'Invalid podcast folder.' );
 		}
-		$parent = self::base_path() . '/' . $podcast_dir;
+		$parent = '' !== $parent_path ? rtrim( $parent_path, '/' ) : self::base_path() . '/' . $podcast_dir;
 		if ( ! is_dir( $parent ) ) {
 			return new WP_Error( 'podpub_storage', 'The podcast folder does not exist.' );
 		}

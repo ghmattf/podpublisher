@@ -107,6 +107,14 @@ class PodPub_FeedXml {
 		if ( '' !== $d['owner_email'] ) {
 			$w->writeElement( 'managingEditor', $d['owner_email'] . ( '' !== $d['owner_name'] ? ' (' . $d['owner_name'] . ')' : '' ) );
 		}
+		// pubDate: when the newest episode in the feed was published. Left out until there is one.
+		$newest = 0;
+		foreach ( isset( $p['episodes'] ) ? $p['episodes'] : array() as $e ) {
+			$newest = max( $newest, (int) $e['published'] );
+		}
+		if ( $newest > 0 ) {
+			$w->writeElement( 'pubDate', gmdate( 'D, d M Y H:i:s', $newest ) . ' +0000' );
+		}
 		$w->writeElement( 'lastBuildDate', gmdate( 'D, d M Y H:i:s', $now ) . ' +0000' );
 		$w->writeElement( 'generator', 'PodPublisher ' . ( defined( 'PODPUB_VERSION' ) ? PODPUB_VERSION : '' ) );
 
@@ -171,7 +179,7 @@ class PodPub_FeedXml {
 			if ( ! empty( $d['op3'] ) ) {
 				$e['audio_url'] = self::op3_url( $e['audio_url'], $d['guid'] );
 			}
-			self::write_item( $w, $e );
+			self::write_item( $w, $e, $d['link'] );
 		}
 
 		$w->endElement(); // channel.
@@ -186,11 +194,13 @@ class PodPub_FeedXml {
 	 * @param XMLWriter $w XML writer.
 	 * @param array     $e Episode (details plus title and audio_url).
 	 */
-	private static function write_item( $w, $e ) {
+	private static function write_item( $w, $e, $site = '' ) {
 		$w->startElement( 'item' );
 		$w->writeElement( 'title', $e['title'] );
 		if ( ! empty( $e['post_url'] ) ) {
 			$w->writeElement( 'link', $e['post_url'] );
+		} elseif ( '' !== (string) $site ) {
+			$w->writeElement( 'link', $site ); // No episode page: the show's Website address.
 		}
 		$w->writeElement( 'description', $e['description'] );
 		$w->writeElement( 'pubDate', gmdate( 'D, d M Y H:i:s', (int) $e['published'] ) . ' +0000' );
@@ -262,15 +272,15 @@ class PodPub_FeedXml {
 		if ( '' === trim( $d['description'] ) ) {
 			return new WP_Error( 'podpub_feed', 'Save the podcast details (description is required) before the feed can be written.' );
 		}
-		$base   = PodPub_Storage::base_url();
+		$base   = PodPub_Feeds::root_url( $id );
 		$target = PodPub_Feeds::feed_target( $id );
 		return self::build(
 			array(
 				'title'     => $post->post_title,
 				'details'   => $d,
 				'feed_url'  => $target['url'],
-				'image_url' => ( '' === $base || '' === $d['image'] ) ? '' : $base . '/' . $dir . '/' . $d['image'],
-				'images_srcset' => '' === $base ? '' : PodPub_Images::srcset( $base . '/' . $dir, $d['image'], $d['image_w'], $d['image_sizes'] ),
+				'image_url' => ( '' === $base || '' === $d['image'] ) ? '' : $base . '/' . $d['image'],
+				'images_srcset' => '' === $base ? '' : PodPub_Images::srcset( $base, $d['image'], $d['image_w'], $d['image_sizes'] ),
 				'episodes'  => PodPub_Episodes::feed_items( $id, $base, time() ),
 			)
 		);
@@ -289,7 +299,7 @@ class PodPub_FeedXml {
 	 * @return string|WP_Error Full path of the file written.
 	 */
 	public static function write( $id, $force = false, $backup = true ) {
-		$folder = PodPub_Storage::base_path() . '/' . PodPub_Feeds::dir_name( $id );
+		$folder = PodPub_Feeds::root_path( $id );
 		$xml    = self::compose( $id );
 		if ( is_wp_error( $xml ) ) {
 			return $xml;
@@ -383,7 +393,7 @@ class PodPub_FeedXml {
 		if ( ! $parts ) {
 			return '';
 		}
-		return 'The feed file has changed since PodPublisher last wrote it, and these tags in it would be lost if it is rewritten: ' . implode( '; ', array_slice( $parts, 0, 12 ) ) . ( count( $parts ) > 12 ? '; and ' . ( count( $parts ) - 12 ) . ' more' : '' ) . '. Saving the podcast will NOT rewrite it. Use "Write feed anyway" to replace the file (a backup copy is kept).';
+		return 'The feed file has changed since PodPublisher last wrote it, and these tags in it would be lost if it is rewritten: ' . implode( '; ', array_slice( $parts, 0, 20 ) ) . ( count( $parts ) > 20 ? "; and " . ( count( $parts ) - 20 ) . ' more' : '' ) . '. Saving the podcast will NOT rewrite it. Use "Write feed anyway" to replace the file (a backup copy is kept).';
 	}
 
 	/**
