@@ -19,3 +19,7 @@ Wording is the owner's. Completed items are removed from this list (the history 
 ## New (2026-12-08)
 
 57. Feed download / backup option: let the owner download the current feed file (and a backup of the whole podcast folder or feed history) from the podcast page.
+
+## New (2026-12-08, night)
+
+59. Adopt in place with the feed's own folder: a feed that sits outside the Podcast folder setting stays where it is, and its folder becomes that podcast's folder (show art, episode subfolders, new uploads), with the public address worked out from the feed address. Plan and examples first.
