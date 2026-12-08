@@ -377,8 +377,8 @@ class PodPub_Episodes {
 	 */
 	public static function list_folder_audio( $podcast_id, $id ) {
 		$ep_dir = self::dir_name( $id );
-		$pdir   = PodPub_Feeds::dir_name( $podcast_id );
-		$dir    = PodPub_Storage::base_path() . '/' . $pdir . '/' . $ep_dir;
+		$pdir   = PodPub_Feeds::root_path( $podcast_id );
+		$dir    = $pdir . '/' . $ep_dir;
 		$out    = array();
 		if ( '' === $ep_dir || '' === $pdir || ! is_dir( $dir ) ) {
 			return $out;
@@ -417,8 +417,8 @@ class PodPub_Episodes {
 	 */
 	public static function list_folder_transcripts( $podcast_id, $id ) {
 		$ep_dir = self::dir_name( $id );
-		$pdir   = PodPub_Feeds::dir_name( $podcast_id );
-		$dir    = PodPub_Storage::base_path() . '/' . $pdir . '/' . $ep_dir;
+		$pdir   = PodPub_Feeds::root_path( $podcast_id );
+		$dir    = $pdir . '/' . $ep_dir;
 		$out    = array();
 		if ( '' === $ep_dir || '' === $pdir || ! is_dir( $dir ) ) {
 			return $out;
@@ -692,7 +692,7 @@ class PodPub_Episodes {
 				$errors[] = 'Save the episode first, then copy the audio file into its folder and pick it here.';
 				return null;
 			}
-			$path = PodPub_Storage::base_path() . '/' . PodPub_Feeds::dir_name( $podcast_id ) . '/' . $ep_dir . '/' . $pick;
+			$path = PodPub_Feeds::root_path( $podcast_id ) . '/' . $ep_dir . '/' . $pick;
 			if ( $pick !== basename( $pick ) || '.' === $pick[0] || is_link( $path ) || ! is_file( $path ) ) {
 				$errors[] = 'That file is not in the episode folder.';
 				return null;
@@ -780,7 +780,7 @@ class PodPub_Episodes {
 			$out['errors'][] = self::rename_warning( $tpick );
 			$tpick           = '';
 		}
-		if ( ( $tup || '' !== $tpick ) && '' === PodPub_Storage::base_url() ) {
+		if ( ( $tup || '' !== $tpick ) && '' === PodPub_Feeds::root_url( $podcast_id ) ) {
 			$out['errors'][] = 'Set the public address of the files in Settings before adding a transcript file (the feed needs its web address).';
 		}
 		// An uploaded chapters.json replaces the typed chapter list and any outside address.
@@ -827,7 +827,7 @@ class PodPub_Episodes {
 		}
 
 		if ( ! $post ) {
-			$ep_dir = PodPub_Storage::create_episode_dir( PodPub_Feeds::dir_name( $podcast_id ), $r['title'] );
+			$ep_dir = PodPub_Storage::create_episode_dir( PodPub_Feeds::dir_name( $podcast_id ), $r['title'], PodPub_Feeds::has_custom_root( $podcast_id ) ? PodPub_Feeds::root_path( $podcast_id ) : '' );
 			if ( is_wp_error( $ep_dir ) ) {
 				$out['errors'][] = $ep_dir->get_error_message();
 				return $out;
@@ -844,7 +844,7 @@ class PodPub_Episodes {
 			wp_update_post( array( 'ID' => (int) $id, 'post_title' => $r['title'] ) );
 		}
 		$ep_dir = self::dir_name( $id );
-		$folder = PodPub_Storage::base_path() . '/' . PodPub_Feeds::dir_name( $podcast_id ) . '/' . $ep_dir;
+		$folder = PodPub_Feeds::root_path( $podcast_id ) . '/' . $ep_dir;
 
 		if ( $plan ) {
 			$ok = true;
@@ -931,7 +931,7 @@ class PodPub_Episodes {
 				$out['warnings'][] = 'The transcript file is in the episode folder but was not added to the list (at most ' . PodPub_P20::MAX_TRANSCRIPTS . ' transcripts).';
 			} else {
 				$data['transcripts'][] = array(
-					'url'      => PodPub_Storage::base_url() . '/' . PodPub_Feeds::dir_name( $podcast_id ) . '/' . $ep_dir . '/' . $tname,
+					'url'      => PodPub_Feeds::root_url( $podcast_id ) . '/' . $ep_dir . '/' . $tname,
 					'type'     => self::transcript_exts()[ strtolower( pathinfo( $tname, PATHINFO_EXTENSION ) ) ],
 					'language' => '',
 					'rel'      => '',
@@ -981,10 +981,13 @@ class PodPub_Episodes {
 	 * @param int    $podcast_id Podcast record id.
 	 * @param string $title      Episode title.
 	 * @param array  $data       Checked episode details (PodPub_Episodes::defaults() shape).
+	 * @param string $existing_dir Name of a folder already in the podcast's folder to use instead of making a new one.
 	 * @return int|WP_Error Episode record id.
 	 */
-	public static function import_record( $podcast_id, $title, $data ) {
-		$ep_dir = PodPub_Storage::create_episode_dir( PodPub_Feeds::dir_name( $podcast_id ), $title );
+	public static function import_record( $podcast_id, $title, $data, $existing_dir = '' ) {
+		$ep_dir = '' !== $existing_dir && $existing_dir === PodPub_Storage::slug( $existing_dir, '' ) && is_dir( PodPub_Feeds::root_path( $podcast_id ) . '/' . $existing_dir )
+			? $existing_dir
+			: PodPub_Storage::create_episode_dir( PodPub_Feeds::dir_name( $podcast_id ), $title, PodPub_Feeds::has_custom_root( $podcast_id ) ? PodPub_Feeds::root_path( $podcast_id ) : '' );
 		if ( is_wp_error( $ep_dir ) ) {
 			return $ep_dir;
 		}
@@ -1047,12 +1050,14 @@ class PodPub_Episodes {
 			return $out;
 		}
 		$ep_dir = self::dir_name( $id );
-		$pdir   = PodPub_Feeds::dir_name( $podcast_id );
+		$pdir   = PodPub_Feeds::root_path( $podcast_id );
 		// Only a folder whose name is exactly a safe name, inside this podcast's folder.
 		if ( '' !== $ep_dir && $ep_dir === PodPub_Storage::slug( $ep_dir, '' ) && '' !== $pdir ) {
-			$path = PodPub_Storage::base_path() . '/' . $pdir . '/' . $ep_dir;
+			$path = $pdir . '/' . $ep_dir;
 			if ( PodPub_Feeds::owns_folder( $podcast_id ) ) {
 				PodPub_Storage::remove_tree( $path );
+			} elseif ( PodPub_Feeds::has_custom_root( $podcast_id ) && is_dir( $path ) ) {
+				$out['warnings'][] = 'The episode was removed, but its files were not deleted: this podcast uses a folder that was already there when its feed was adopted. Delete ' . $path . ' by hand if you no longer need it.';
 			} elseif ( is_dir( $path ) ) {
 				$out['warnings'][] = 'The episode was removed, but its files were not deleted: PodPublisher could not confirm that ' . $path . ' belongs to this podcast. Check it, and delete it by hand if it is the right one.';
 			}
@@ -1070,14 +1075,13 @@ class PodPub_Episodes {
 	 * newest first, with their public addresses.
 	 *
 	 * @param int    $podcast_id Podcast record id.
-	 * @param string $base_url   Public address of the podcast folder's parent ('' = unknown: no items).
+	 * @param string $root_url   Public address of the podcast's folder ('' = unknown: no items).
 	 * @param int    $now        Unix time.
 	 * @return array
 	 */
-	public static function feed_items( $podcast_id, $base_url, $now ) {
+	public static function feed_items( $podcast_id, $root_url, $now ) {
 		$items = array();
-		$pdir  = PodPub_Feeds::dir_name( $podcast_id );
-		if ( '' === $base_url || '' === $pdir ) {
+		if ( '' === $root_url || '' === PodPub_Feeds::dir_name( $podcast_id ) ) {
 			return $items;
 		}
 		foreach ( self::all( $podcast_id ) as $post ) {
@@ -1089,12 +1093,12 @@ class PodPub_Episodes {
 			$items[] = array_merge(
 				$d,
 				array(
-					'image_url'     => '' !== $d['image'] ? $base_url . '/' . $pdir . '/' . $ep_dir . '/' . $d['image'] : '',
-					'images_srcset' => PodPub_Images::srcset( $base_url . '/' . $pdir . '/' . $ep_dir, $d['image'], $d['image_w'], $d['image_sizes'] ),
-					'chapters_href' => $d['chapters'] ? $base_url . '/' . $pdir . '/' . $ep_dir . '/chapters.json' : $d['chapters_url'],
+					'image_url'     => '' !== $d['image'] ? $root_url . '/' . $ep_dir . '/' . $d['image'] : '',
+					'images_srcset' => PodPub_Images::srcset( $root_url . '/' . $ep_dir, $d['image'], $d['image_w'], $d['image_sizes'] ),
+					'chapters_href' => $d['chapters'] ? $root_url . '/' . $ep_dir . '/chapters.json' : $d['chapters_url'],
 					'post_url'  => PodPub_Posts::post_url( $post->ID ),
 					'title'     => $post->post_title,
-					'audio_url' => '' !== $d['external_url'] ? $d['external_url'] : $base_url . '/' . $pdir . '/' . $ep_dir . '/' . $d['audio'],
+					'audio_url' => '' !== $d['external_url'] ? $d['external_url'] : $root_url . '/' . $ep_dir . '/' . $d['audio'],
 				)
 			);
 		}

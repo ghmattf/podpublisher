@@ -99,7 +99,7 @@ check( 'post: dated with the episode (UTC)', $p->post_date_gmt === '2026-01-14 2
 check( 'post id stored with the episode', PodPub_Posts::post_for( $e1 ) === (int) $p->ID );
 
 // Feed link.
-$items = PodPub_Episodes::feed_items( 5, PodPub_Storage::base_url(), time() );
+$items = PodPub_Episodes::feed_items( 5, PodPub_Feeds::root_url( 5 ), time() );
 check( 'feed item link is the post address', $items[0]['post_url'] === 'https://example.com/?p=' . $p->ID );
 PodPub_FeedXml::write( 5 );
 $d = new DOMDocument(); $d->load( "$pf/$pdir.xml" ); $x = new DOMXPath( $d );

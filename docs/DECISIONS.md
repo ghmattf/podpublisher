@@ -181,3 +181,12 @@ What sovereignfeeds.com offers, from its site (2026-11-20): create a feed (requi
 - The list of tags in the "would be lost" warning when a feed file was changed by hand shows up to 20.
 - Not checked: a real WordPress, and a live feed beyond the sample from the owner.
 
+106. **Adopt using the feed's own folder (0.26.0, TODO 59).**
+- A podcast can now have its own folder outside the Podcast folder: meta `_podpub_root` (path) and `_podpub_root_url` (address). `PodPub_Feeds::root_path()` and `root_url()` return it, or the Podcast folder plus the podcast's folder name when there is none; every place that built a folder path or address now uses them.
+- Adopting a feed written in place makes the feed's own folder the podcast's folder, and its address is the feed address without the file name. The empty folder `create()` makes in the Podcast folder is removed.
+- If that folder is shared (the WordPress folder, the uploads folder, the Podcast folder, a folder with a `.podpublisher` marker, or one holding other `.xml` or `.rss` files) a subfolder named from the title is made inside it (owner's choice) and new episodes and show art go there; episodes already in the feed keep their audio address.
+- In an unshared folder, an episode whose audio address is `<folder address>/<episode folder>/<file>` with the file really there uses that folder and file (audio source folder, outside address cleared); no new folder is made and nothing is moved. Flat files (audio directly in the folder) stay as outside addresses. Show art is saved as `podcast-cover` so an existing `cover.*` is never replaced.
+- New episode folders keep the existing naming (the title with spaces as underscores, case kept).
+- PodPublisher never deletes an adopted folder: deleting the podcast or an episode only warns. `owns_folder()` is false for a custom root.
+- The plugin version is shown at the top of the All podcasts and Settings pages.
+- Not checked: a real WordPress and real servers; permissions of the web server user in the adopted folder.

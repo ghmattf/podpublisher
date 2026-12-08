@@ -231,8 +231,7 @@ class PodPub_Posts {
 			return array();
 		}
 		$ep_dir = PodPub_Episodes::dir_name( $episode_id );
-		$pdir   = PodPub_Feeds::dir_name( $podcast_id );
-		$path   = PodPub_Storage::base_path() . '/' . $pdir . '/' . $ep_dir . '/' . $d['image'];
+		$path   = PodPub_Feeds::root_path( $podcast_id ) . '/' . $ep_dir . '/' . $d['image'];
 		if ( '' === $ep_dir || ! is_file( $path ) ) {
 			return array();
 		}
@@ -355,11 +354,10 @@ class PodPub_Posts {
 	 */
 	public static function page_content( $podcast_id ) {
 		$d    = PodPub_Details::get( $podcast_id );
-		$base = PodPub_Storage::base_url();
-		$dir  = PodPub_Feeds::dir_name( $podcast_id );
+		$base = PodPub_Feeds::root_url( $podcast_id );
 		$h    = '';
-		if ( '' !== $base && '' !== $d['image'] && '' !== $dir ) {
-			$h .= '<p><img src="' . esc_url( $base . '/' . $dir . '/' . $d['image'] ) . '" alt="" width="300" height="300"></p>' . "\n";
+		if ( '' !== $base && '' !== $d['image'] ) {
+			$h .= '<p><img src="' . esc_url( $base . '/' . $d['image'] ) . '" alt="" width="300" height="300"></p>' . "\n";
 		}
 		if ( '' !== trim( $d['description'] ) ) {
 			$h .= '<p>' . esc_html( $d['description'] ) . '</p>' . "\n";

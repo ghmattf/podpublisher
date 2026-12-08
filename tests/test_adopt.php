@@ -182,10 +182,11 @@ check( 'commit: the atom self link is the old address', false !== strpos( $new, 
 $post = PodPub_Adopt::lost( PodPub_Adopt::parse( $FIX ), $dom );
 check( 'commit: comparing the old and new files again gives the same lost list as the report', array_column( $post, 'label' ) === $L || count( $post ) >= count( $L ) - 3 );
 $pic = PodPub_Details::get( $pid );
-check( 'commit: show art downloaded into the podcast folder, with its type checked', $pic['image'] === 'cover.png' && is_file( "$tmp/uploads/podpublisher/Old_Show/cover.png" ) );
+check( 'commit: show art downloaded into the podcast folder, with its type checked', $pic['image'] === 'podcast-cover.png' && is_file( "$tmp/uploads/old/podcast-cover.png" ) );
 check( 'commit: a picture that could not be fetched is a warning, not a failure', (bool) array_filter( $res['warnings'], function ( $w ) { return false !== strpos( $w, 'ep1.jpg' ) || false !== strpos( $w, 'could not be fetched' ); } ) );
 $eps = PodPub_Episodes::all( $pid );
-check( 'commit: five episode records with their folders; published ones carry their guid', count( $eps ) === 5 && is_dir( "$tmp/uploads/podpublisher/Old_Show/Episode_One_and_more" ) );
+check( 'commit: five episode records with their folders; published ones carry their guid', count( $eps ) === 5 && is_dir( "$tmp/uploads/old/Episode_One_and_more" ) );
+check( 'commit: the feed\'s own folder is the podcast folder, and no empty folder is left in the Podcast folder', PodPub_Feeds::root_path( $pid ) === "$tmp/uploads/old" && PodPub_Feeds::root_url( $pid ) === 'https://example.com/wp-content/uploads/old' && ! is_dir( "$tmp/uploads/podpublisher/Old_Show" ) );
 $guids = array_map( function ( $p ) { return PodPub_Episodes::details( $p->ID )['guid']; }, $eps );
 check( 'commit: the episode with no guid got a new one; all guids are different', count( array_unique( $guids ) ) === 5 && ! in_array( '', $guids, true ) );
 
@@ -249,7 +250,7 @@ check( 'plain .xml feed: still written in place', PodPub_Adopt::plan( PodPub_Ado
 
 // Deleting an adopted podcast does not delete the old feed file.
 $d = PodPub_Feeds::delete( $pid, true );
-check( 'delete: an adopted feed file outside the podcast folder is never deleted (a warning says so)', is_file( $OLD ) && (bool) array_filter( $d['warnings'], function ( $w ) { return false !== strpos( $w, 'was not deleted' ); } ) );
+check( 'delete: an adopted feed file outside the podcast folder is never deleted (a warning says so)', is_file( $OLD ) && is_dir( "$tmp/uploads/old/Episode_One_and_more" ) && ! $d['files_deleted'] && (bool) array_filter( $d['warnings'], function ( $w ) { return false !== strpos( $w, 'No files were deleted' ); } ) );
 
 // ---- 0.24.4 hardening (audit findings 6 and 7, smaller ideas) ----
 $pad = str_repeat( '<!-- ' . str_repeat( 'x', 100 ) . ' -->' . "\n", 300 ); // About 33,000 characters of comments.

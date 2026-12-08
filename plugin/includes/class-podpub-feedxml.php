@@ -272,15 +272,15 @@ class PodPub_FeedXml {
 		if ( '' === trim( $d['description'] ) ) {
 			return new WP_Error( 'podpub_feed', 'Save the podcast details (description is required) before the feed can be written.' );
 		}
-		$base   = PodPub_Storage::base_url();
+		$base   = PodPub_Feeds::root_url( $id );
 		$target = PodPub_Feeds::feed_target( $id );
 		return self::build(
 			array(
 				'title'     => $post->post_title,
 				'details'   => $d,
 				'feed_url'  => $target['url'],
-				'image_url' => ( '' === $base || '' === $d['image'] ) ? '' : $base . '/' . $dir . '/' . $d['image'],
-				'images_srcset' => '' === $base ? '' : PodPub_Images::srcset( $base . '/' . $dir, $d['image'], $d['image_w'], $d['image_sizes'] ),
+				'image_url' => ( '' === $base || '' === $d['image'] ) ? '' : $base . '/' . $d['image'],
+				'images_srcset' => '' === $base ? '' : PodPub_Images::srcset( $base, $d['image'], $d['image_w'], $d['image_sizes'] ),
 				'episodes'  => PodPub_Episodes::feed_items( $id, $base, time() ),
 			)
 		);
@@ -299,7 +299,7 @@ class PodPub_FeedXml {
 	 * @return string|WP_Error Full path of the file written.
 	 */
 	public static function write( $id, $force = false, $backup = true ) {
-		$folder = PodPub_Storage::base_path() . '/' . PodPub_Feeds::dir_name( $id );
+		$folder = PodPub_Feeds::root_path( $id );
 		$xml    = self::compose( $id );
 		if ( is_wp_error( $xml ) ) {
 			return $xml;

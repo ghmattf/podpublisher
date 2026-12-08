@@ -918,7 +918,67 @@ class PodPub_Adopt {
 		if ( ! is_writable( $file ) || ! is_writable( dirname( $file ) ) ) {
 			return $no;
 		}
-		return array( 'in_place' => true, 'file' => $file, 'url' => $loaded['url'], 'not_plain' => false );
+		$root = self::root_for( $file, $loaded['url'] );
+		return array( 'in_place' => true, 'file' => $file, 'url' => $loaded['url'], 'not_plain' => false, 'root' => $root['path'], 'root_url' => $root['url'], 'subfolder' => $root['subfolder'] );
+	}
+
+	/**
+	 * An episode whose audio address is inside the feed's folder, as <folder>/<file>
+	 * with the file really there: its existing folder and file are kept and used.
+	 *
+	 * @param string $url      Audio address (OP3 prefix already removed).
+	 * @param string $root_url Public address of the feed's folder.
+	 * @param string $root     Path of the feed's folder.
+	 * @return array|null { dir, file, size }
+	 */
+	private static function match_audio( $url, $root_url, $root ) {
+		$u = rtrim( (string) $root_url, '/' ) . '/';
+		if ( '' === $root_url || 0 !== strpos( (string) $url, $u ) ) {
+			return null;
+		}
+		if ( ! preg_match( '#^([A-Za-z0-9_-]+)/([A-Za-z0-9._-]+)$#', substr( $url, strlen( $u ) ), $mm ) ) {
+			return null;
+		}
+		list( , $dir, $file ) = $mm;
+		$ext = strtolower( pathinfo( $file, PATHINFO_EXTENSION ) );
+		$p   = rtrim( $root, '/\\' ) . '/' . $dir;
+		if ( $dir !== PodPub_Storage::slug( $dir, '' ) || '.' === $file[0] || ! isset( PodPub_Episodes::audio_types()[ $ext ] )
+			|| is_link( $p ) || ! is_dir( $p ) || is_link( $p . '/' . $file ) || ! is_file( $p . '/' . $file ) ) {
+			return null;
+		}
+		return array( 'dir' => $dir, 'file' => $file, 'size' => (int) filesize( $p . '/' . $file ) );
+	}
+
+	/**
+	 * The folder an adopted feed's show art and episode folders live in: the feed's own
+	 * folder, or, when that folder is shared (the WordPress or uploads folder, the Podcast
+	 * folder itself, another PodPublisher podcast's folder, or a folder holding other feed
+	 * files), a subfolder to be made inside it, named from the title.
+	 *
+	 * @param string $file Feed file path.
+	 * @param string $url  Feed public address.
+	 * @return array { path: string, url: string, subfolder: bool }
+	 */
+	private static function root_for( $file, $url ) {
+		$dir   = dirname( $file );
+		$real  = realpath( $dir );
+		$up    = wp_upload_dir();
+		$bare  = array( rtrim( ABSPATH, '/\\' ), PodPub_Storage::base_path(), isset( $up['basedir'] ) ? $up['basedir'] : '' );
+		$shared = file_exists( $dir . '/' . PodPub_Storage::MARKER );
+		foreach ( $bare as $b ) {
+			if ( '' !== $b && $real && realpath( $b ) === $real ) {
+				$shared = true;
+			}
+		}
+		if ( ! $shared ) {
+			foreach ( (array) scandir( $dir ) as $n ) {
+				if ( $n !== basename( $file ) && preg_match( '/\.(?:xml|rss)$/i', $n ) && is_file( $dir . '/' . $n ) ) {
+					$shared = true;
+					break;
+				}
+			}
+		}
+		return array( 'path' => rtrim( $dir, '/\\' ), 'url' => rtrim( dirname( $url ), '/' ), 'subfolder' => $shared );
 	}
 
 	private static function is_plain_feed_file( $file, $body ) {
@@ -967,6 +1027,8 @@ class PodPub_Adopt {
 
 		$episodes = array();
 		$skipped  = 0;
+		$matched  = 0;
+		$used     = array();
 		foreach ( $m['episodes'] as $e ) {
 			$has = '' !== $e['audio']['url'];
 			$s   = PodPub_Episodes::sanitize( $e['in'], PodPub_Episodes::defaults(), $has, false );
@@ -982,8 +1044,19 @@ class PodPub_Adopt {
 				$d['audio_type']   = $e['audio']['type'];
 				$d['audio_size']   = $e['audio']['size'];
 			}
-			$d['guid']  = $e['guid'];
-			$episodes[] = array( 'title' => $s['title'], 'data' => $d, 'image_url' => $e['image_url'] );
+			$d['guid'] = $e['guid'];
+			$match     = null;
+			if ( $has && $target['in_place'] && empty( $target['subfolder'] ) ) {
+				$match = self::match_audio( $e['audio']['url'], $target['root_url'], $target['root'] );
+				if ( $match && isset( $used[ $match['dir'] ] ) ) {
+					$match = null; // Two episodes cannot share one folder.
+				}
+				if ( $match ) {
+					$used[ $match['dir'] ] = true;
+					++$matched;
+				}
+			}
+			$episodes[] = array( 'title' => $s['title'], 'data' => $d, 'image_url' => $e['image_url'], 'match' => $match );
 		}
 
 		// Build the feed PodPublisher would write, and compare it with the old one.
@@ -1022,13 +1095,14 @@ class PodPub_Adopt {
 		$new  = self::parse( $xml );
 		$lost = is_wp_error( $new ) ? array() : self::lost( $loaded['dom'], $new );
 
-		$sig    = array( $problems, array_map( function ( $l ) { return array( $l['label'], $l['old'], $l['new'] ); }, $lost ), $target['in_place'], count( $episodes ), $pub, $draft, $m['conflicts'], isset( $loaded['body'] ) ? sha1( (string) $loaded['body'] ) : '' );
+		$sig    = array( $problems, array_map( function ( $l ) { return array( $l['label'], $l['old'], $l['new'] ); }, $lost ), $target['in_place'], $target['root'] ?? '', ! empty( $target['subfolder'] ), $matched, count( $episodes ), $pub, $draft, $m['conflicts'], isset( $loaded['body'] ) ? sha1( (string) $loaded['body'] ) : '' );
 		$report = array(
 			'title'     => $m['title'],
 			'episodes'  => count( $m['episodes'] ),
 			'published' => $pub,
 			'drafts'    => $draft,
 			'skipped'   => $skipped,
+			'matched'   => $matched,
 			'problems'  => $problems,
 			'lost'      => $lost,
 			'conflicts' => $m['conflicts'],
@@ -1240,9 +1314,38 @@ class PodPub_Adopt {
 		if ( is_wp_error( $id ) ) {
 			return $id;
 		}
-		$folder = PodPub_Storage::base_path() . '/' . PodPub_Feeds::dir_name( $id );
+		$folder = PodPub_Feeds::root_path( $id );
+		$tg     = $f['target'];
+		$art    = 'cover';
+		if ( $tg['in_place'] ) {
+			// The feed's own folder (or a subfolder of it) is the podcast's folder. The empty folder made in the Podcast folder is not needed.
+			$spare = $folder;
+			$root  = $tg['root'];
+			$rurl  = $tg['root_url'];
+			if ( $tg['subfolder'] ) {
+				$sub = PodPub_Storage::unique_name( $root, $f['title'], 'podcast' );
+				if ( ! PodPub_Storage::ensure_dir( $root . '/' . $sub ) ) {
+					@unlink( $spare . '/' . PodPub_Storage::MARKER ); // phpcs:ignore
+					@unlink( $spare . '/index.html' ); // phpcs:ignore
+					@rmdir( $spare ); // phpcs:ignore
+					wp_delete_post( (int) $id, true );
+					return new WP_Error( 'podpub_adopt', 'The folder for the new episodes could not be created inside ' . $root . '. Nothing was adopted.' );
+				}
+				$root .= '/' . $sub;
+				$rurl .= '/' . $sub;
+			} else {
+				$art = 'podcast-cover'; // Never overwrite or remove a cover file that is already in the folder.
+			}
+			update_post_meta( $id, PodPub_Feeds::META_ROOT, $root );
+			update_post_meta( $id, PodPub_Feeds::META_ROOT_URL, $rurl );
+			delete_post_meta( $id, PodPub_Feeds::META_FOLDER_KEY );
+			@unlink( $spare . '/' . PodPub_Storage::MARKER ); // phpcs:ignore
+			@unlink( $spare . '/index.html' ); // phpcs:ignore
+			@rmdir( $spare ); // phpcs:ignore
+			$folder = $root;
+		}
 		$details = $f['details'];
-		$img     = self::fetch_image( $f['image_url'], $folder, 'cover', $warnings, 'Show art' );
+		$img     = self::fetch_image( $f['image_url'], $folder, $art, $warnings, 'Show art' );
 		if ( $img ) {
 			$details['image']       = $img['name'];
 			$details['image_w']     = $img['width'];
@@ -1255,7 +1358,14 @@ class PodPub_Adopt {
 		}
 		$n = 0;
 		foreach ( $f['episodes'] as $e ) {
-			$eid = PodPub_Episodes::import_record( $id, $e['title'], $e['data'] );
+			$ed = $e['data'];
+			if ( ! empty( $e['match'] ) ) {
+				$ed['audio_source'] = 'folder';
+				$ed['audio']        = $e['match']['file'];
+				$ed['audio_size']   = $e['match']['size'];
+				$ed['external_url'] = '';
+			}
+			$eid = PodPub_Episodes::import_record( $id, $e['title'], $ed, empty( $e['match'] ) ? '' : $e['match']['dir'] );
 			if ( is_wp_error( $eid ) ) {
 				$warnings[] = 'Episode "' . $e['title'] . '" was not created: ' . $eid->get_error_message();
 				continue;
