@@ -62,6 +62,7 @@ class PodPub_Details {
 			'category'    => '',
 			'explicit'    => '', // yes | no. Blank until the owner chooses (the form requires a choice).
 			'keywords'    => '',
+			'description_html' => '', // Cleaned HTML version of the description (kept when a feed was adopted with rich text); used on the podcast page. Cleared when the description is edited.
 			'desc_mode'   => 'full', // full = each episode's whole description in the feed; short = a short description and a link to the episode's page.
 			'op3'         => 0, // 1 = count downloads with OP3 (the feed's audio addresses get the OP3 prefix).
 			'type'        => 'episodic',
@@ -145,6 +146,9 @@ class PodPub_Details {
 			$errors[] = 'The description is too long (the limit is ' . self::MAX_DESCRIPTION . ' characters).';
 		}
 		$data['description'] = $desc;
+		if ( ! isset( $current['description'] ) || $desc !== $current['description'] ) {
+			$data['description_html'] = '';
+		}
 
 		$lang = strtolower( $get( 'language' ) );
 		if ( ! isset( self::languages()[ $lang ] ) ) {

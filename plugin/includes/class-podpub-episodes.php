@@ -190,8 +190,10 @@ class PodPub_Episodes {
 	 */
 	public static function clean_show_notes( $html ) {
 		$allowed = array(
-			'a' => array( 'href' => true, 'title' => true ), 'b' => array(), 'strong' => array(), 'i' => array(), 'em' => array(), 'br' => array(), 'p' => array(),
-			'ul' => array(), 'ol' => array(), 'li' => array(), 'h2' => array(), 'h3' => array(), 'h4' => array(), 'blockquote' => array(),
+			'a' => array( 'href' => true, 'title' => true ), 'b' => array(), 'strong' => array(), 'i' => array(), 'em' => array(), 'u' => array(), 's' => array(), 'del' => array(),
+			'sub' => array(), 'sup' => array(), 'code' => array(), 'pre' => array(), 'br' => array(), 'hr' => array(), 'p' => array(),
+			'ul' => array(), 'ol' => array(), 'li' => array(), 'h2' => array(), 'h3' => array(), 'h4' => array(), 'h5' => array(), 'blockquote' => array(),
+			'img' => array( 'src' => true, 'alt' => true, 'title' => true, 'width' => true, 'height' => true ),
 		);
 		$html = wp_kses( (string) $html, $allowed, array( 'http', 'https', 'mailto' ) );
 		return trim( PodPub_Details::xml_clean( $html ) );

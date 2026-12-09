@@ -3,6 +3,7 @@
 // Not a real WordPress: the few WordPress functions used are stood in for.
 define( 'ABSPATH', __DIR__ );
 define( 'PODPUB_VERSION', '0.26.0' );
+require __DIR__ . '/stub_posts.php';
 $tmp = sys_get_temp_dir() . '/podpub_af_' . getmypid();
 $GLOBALS['opts']  = array();
 $GLOBALS['meta']  = array();

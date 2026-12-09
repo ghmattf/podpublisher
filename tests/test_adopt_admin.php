@@ -3,6 +3,7 @@
 // Not a real WordPress: the few WordPress functions used are stood in for.
 define( 'ABSPATH', __DIR__ );
 define( 'PODPUB_VERSION', '0.12.0' );
+require __DIR__ . '/stub_posts.php';
 $tmp = sys_get_temp_dir() . '/podpub_ad_' . getmypid();
 $GLOBALS['opts']  = array();
 $GLOBALS['meta']  = array();
@@ -193,6 +194,21 @@ $nd = array_merge( PodPub_P20::defaults( false ), array( 'value' => array( 'meth
 $rm = new ReflectionMethod( 'PodPub_Admin', 'render_p20_fields_raw' ); $rm->setAccessible( true );
 ob_start(); $rm->invoke( null, 'podpub_p20', $nd, array(), false ); $h = ob_get_clean();
 check( 'form: a keysend recipient is shown read-only, with only the split and Remove to change', false !== strpos( $h, 'Keysend recipients (kept from the adopted feed)' ) && false !== strpos( $h, '03b6f613e88bd874' ) && false !== strpos( $h, 'name="podpub_p20[node_recipients][0][split]" value="50"' ) && false !== strpos( $h, 'name="podpub_p20[node_recipients][0][remove]"' ) && false !== strpos( $h, 'name="podpub_p20[node_recipients][0][ref]"' ) && 0 === preg_match( '/name="podpub_p20\[node_recipients\]\[0\]\[(address|name)\]"/', $h ) );
+
+// ---- 0.28.0: rich text in descriptions, the question and the show notes editor ----
+function wp_editor( $content, $id, $a = array() ) { $GLOBALS['editor'] = array( 'content' => $content, 'id' => $id, 'args' => $a ); echo '<div id="wp-' . $id . '-wrap">[editor]</div>'; }
+$rx = preg_replace( '#<description>.*?</description>#s', '<description><![CDATA[<p>Hello <a href="https://x.example/">there</a></p>]]></description>', file_get_contents( __DIR__ . '/fixtures/v4v_spotlight_sample.xml' ), 1 );
+$rxp = put( "$tmp/uploads/rich.xml", $rx );
+$h = screen( $rxp );
+check( 'html question: the show description note and the episode question are shown, with yes chosen', false !== strpos( $h, 'Rich text in the descriptions' ) && false !== strpos( $h, 'kept and shown on the podcast page' ) && false !== strpos( $h, 'name="podpub_choice[html_notes]" value="yes" checked' ) );
+check( 'report: says a page and posts will be made', false !== strpos( $h, 'A WordPress page for the podcast and a post for each published episode will be made' ) );
+$h = screen( $cxp );
+$GLOBALS['editor'] = null;
+$_GET['episode'] = 'new';
+ob_start(); PodPub_Admin::render_feed( $nid ); $h = ob_get_clean();
+unset( $_GET['episode'] );
+check( 'editor: the new-episode form uses the WordPress editor for the show notes, without media buttons, saved in the same field', is_array( $GLOBALS['editor'] ) && 'ep_notes' === $GLOBALS['editor']['id'] && 'podpub_ep[show_notes]' === $GLOBALS['editor']['args']['textarea_name'] && false === $GLOBALS['editor']['args']['media_buttons'] && false !== strpos( $h, 'id="wp-ep_notes-wrap"' ) );
+check( 'editor: the form saves the editor before it submits', false !== strpos( $h, 'tinymce.triggerSave' ) );
 
 echo $fail ? "\nSOME FAILED\n" : "\nall ok\n";
 exec( 'rm -rf ' . escapeshellarg( $tmp ) );

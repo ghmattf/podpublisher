@@ -199,3 +199,16 @@ What sovereignfeeds.com offers, from its site (2026-11-20): create a feed (requi
 - An episode with no post gets no link line (owner's choice). The scope is the whole podcast (owner's choice); there is no per-episode override.
 - `content:encoded` keeps the full show notes; with no show notes, in `short` mode it carries the full description so the full text still goes out. `itunes:summary` is only written when the Summary field is filled, as before (not made from the short text).
 - The post body and the podcast page are unchanged.
+
+109. **Rich show notes editor and importing rich text on adopt (0.28.0, replaces TODO 60).**
+- The episode's Show notes field is the WordPress editor (`wp_editor`: visual and Text tabs, no media buttons), saved in the same `podpub_ep[show_notes]` field; the form calls `tinymce.triggerSave()` before submitting. Without `wp_editor` it falls back to a plain textarea.
+- Allowed show-notes tags: a (href, title), b, strong, i, em, u, s, del, sub, sup, code, pre, br, hr, p, ul, ol, li, h2-h5, blockquote, img (src, alt, title, width, height; http and https only). Links: http, https, mailto. No styles, classes, scripts or tables.
+- The post of an episode already uses the show notes as its content (the description in a paragraph when there are none); this is unchanged and stays the rule when posts are on.
+- Adopt: an episode with no `content:encoded` whose `<description>` has HTML, and a channel `<description>` with HTML, are counted. The report asks "import it into the show notes?" for the episodes (default Yes; the choice is not part of the confirmation hash). Yes: the cleaned HTML becomes the episode's show notes (the description stays plain text). The show description is always plain in the feed, and its cleaned HTML is always kept as `description_html` (used on the podcast page; cleared when the description is edited); the prompt says so.
+- Not checked: the real WordPress editor (TinyMCE) in a browser; posts made by sync_episode use the current user's permissions.
+
+110. **Every adopted podcast gets a WordPress page and posts (0.28.0).**
+- Owner's rule: all podcasts are assumed to have a WordPress page and episode posts. Adopting turns on posts and the page (`save_settings( enabled, page )`), makes a post for each published episode (its show notes, else its description; drafts get none), then makes the page. The adopt report says so before the owner confirms.
+- A request stops making posts after 20 seconds; the report says how many episodes are left (saving an episode makes its post).
+- If the user may not publish posts or pages, the podcast is still adopted and the report says what was not made.
+- New podcasts already default the same way (posts and page default on; the page is made at the first Save and write feed, and each episode save asks to make its post, answered Yes unless the owner says no), so nothing changed there.
