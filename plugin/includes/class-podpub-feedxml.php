@@ -228,12 +228,6 @@ class PodPub_FeedXml {
 		if ( '' !== $e['explicit'] ) {
 			$w->writeElement( 'itunes:explicit', 'yes' === $e['explicit'] ? 'true' : 'false' );
 		}
-		if ( '' !== $e['subtitle'] ) {
-			$w->writeElement( 'itunes:subtitle', $e['subtitle'] );
-		}
-		if ( '' !== $e['summary'] ) {
-			$w->writeElement( 'itunes:summary', $e['summary'] );
-		}
 		if ( '' !== $e['keywords'] ) {
 			$w->writeElement( 'itunes:keywords', $e['keywords'] );
 		}

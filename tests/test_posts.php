@@ -115,10 +115,11 @@ check( 'short text: with no sentence end it is cut at a whole word with an ellip
 check( 'short text: multibyte text is cut safely', mb_check_encoding( PodPub_Episodes::short_text( str_repeat( 'çà é ', 200 ) ), 'UTF-8' ) );
 $pdet = PodPub_Details::get( 5 );
 $post_url = 'https://example.com/?p=' . $p->ID;
-$dd = array( 'description' => $long, 'short_description' => '', 'show_notes' => '' );
+$dd = array( 'description' => $long, 'show_notes' => '' );
 check( 'description: "full" mode is unchanged', PodPub_Episodes::feed_description( $dd, 'full', $post_url ) === $long );
 check( 'description: "short" mode is the start of the description, a blank line, then the link', PodPub_Episodes::feed_description( $dd, 'short', $post_url ) === $sh . "\n\nFull show notes: " . $post_url );
-check( 'description: the short field wins over the start of the description', PodPub_Episodes::feed_description( array_merge( $dd, array( 'short_description' => 'Only this.' ) ), 'short', $post_url ) === "Only this.\n\nFull show notes: " . $post_url );
+check( 'description: a short description is used as it is', PodPub_Episodes::feed_description( array_merge( $dd, array( 'description' => 'Only this.' ) ), 'short', $post_url ) === "Only this.\n\nFull show notes: " . $post_url );
+check( 'description: left empty on save, it is the start of the show notes (text only)', PodPub_Episodes::notes_text( '<p>One &amp; two</p><ul><li>three</li></ul>' ) === 'One & two three' );
 check( 'description: no page, no link line', PodPub_Episodes::feed_description( $dd, 'short', '' ) === $sh );
 $pdet['desc_mode'] = 'short';
 PodPub_Details::save( 5, $pdet );

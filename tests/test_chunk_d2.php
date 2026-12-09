@@ -143,12 +143,12 @@ esave( $pid, $r1['id'], array_merge( $ep, array( 'episode' => '1' ) ) );
 
 // extras and picture
 $e1 = $r1['id']; $edir = PodPub_Episodes::dir_name( $e1 ); $efolder = "$folder/$edir";
-$ex = array_merge( $ep, array( 'episode' => '1', 'explicit' => 'yes', 'subtitle' => 'A line', 'summary' => 'A longer summary', 'keywords' => 'a, b') );
+$ex = array_merge( $ep, array( 'episode' => '1', 'explicit' => 'yes', 'keywords' => 'a, b') );
 $r = esave( $pid, $e1, $ex, null, $up( $jpg, 'ep art.jpg' ) );
 $x = feed_dom( "$folder/$pdir.xml" );
 $item = "//item[title='First']";
 $esrc = ev( $x, "string($item/podcast:images/@srcset)" );
-check( 'episode extras: explicit, subtitle, summary, keywords in the item', $r['errors'] === array() && ev( $x, "string($item/itunes:explicit)" ) === 'true' && ev( $x, "string($item/itunes:subtitle)" ) === 'A line' && ev( $x, "string($item/itunes:summary)" ) === 'A longer summary' && ev( $x, "string($item/itunes:keywords)" ) === 'a, b' );
+check( 'episode extras: explicit and keywords in the item, and no subtitle or summary', $r['errors'] === array() && ev( $x, "string($item/itunes:explicit)" ) === 'true' && ev( $x, "count($item/itunes:subtitle)" ) == 0 && ev( $x, "count($item/itunes:summary)" ) == 0 && ev( $x, "string($item/itunes:keywords)" ) === 'a, b' );
 check( 'episode picture: image.jpg in the episode folder, itunes:image, copies, srcset', is_file( "$efolder/image.jpg" ) && is_file( "$efolder/image-300.jpg" ) && ev( $x, "string($item/itunes:image/@href)" ) === "https://example.com/wp-content/uploads/podpublisher/$pdir/$edir/image.jpg" && 0 === strpos( $esrc, "https://example.com/wp-content/uploads/podpublisher/$pdir/$edir/image-300.jpg 300w" ) && substr( $esrc, -5 ) === '1600w' );
 foreach ( PodPub_Episodes::all( $pid ) as $se ) { // A blank explicit can only come from before it was mandatory (or from an adopted feed).
 	if ( 'Second' === $se->post_title ) { $m = get_post_meta( $se->ID, '_podpub_ep', true ); $m['explicit'] = ''; update_post_meta( $se->ID, '_podpub_ep', $m ); }
@@ -190,9 +190,11 @@ $r = esave( $pid, $e1, $ex, null, null, $up( "$tmp/in/empty.txt", 'empty.txt' ) 
 
 // copy from the latest episode
 $latest = PodPub_Episodes::all( $pid )[0];
-esave( $pid, $latest->ID, array_merge( $ep, array( 'title' => $latest->post_title, 'published' => PodPub_Episodes::format_date( PodPub_Episodes::details( $latest->ID )['published'] ), 'explicit' => 'yes', 'subtitle' => 'Sub1', 'summary' => 'Sum1', 'show_notes' => 'Notes1', 'keywords' => 'k1', 'season' => '2', 'episode' => '1', 'persons' => array( array( 'name' => 'Jo', 'role' => 'host' ) ), 'funding' => array( array( 'url' => 'https://f.example', 'message' => 'Fund' ) ), 'soundbites' => array( array( 'start' => '5', 'duration' => '30' ) ) ) ) );
+esave( $pid, $latest->ID, array_merge( $ep, array( 'title' => $latest->post_title, 'published' => PodPub_Episodes::format_date( PodPub_Episodes::details( $latest->ID )['published'] ), 'explicit' => 'yes', 'show_notes' => 'Notes1', 'keywords' => 'k1', 'season' => '2', 'episode' => '1', 'persons' => array( array( 'name' => 'Jo', 'role' => 'host' ) ), 'funding' => array( array( 'url' => 'https://f.example', 'message' => 'Fund' ) ), 'soundbites' => array( array( 'start' => '5', 'duration' => '30' ) ) ) ) );
 $cd = PodPub_Episodes::copy_defaults( $pid );
-check( 'copy: keeps title, description, show notes, subtitle, summary, keywords, season, people and funding; next number carries on', $cd['title'] === $latest->post_title && $cd['description'] === 'D' && $cd['show_notes'] === 'Notes1' && $cd['subtitle'] === 'Sub1' && $cd['summary'] === 'Sum1' && $cd['season'] === 2 && $cd['keywords'] === 'k1' && $cd['persons'][0]['name'] === 'Jo' && $cd['funding'][0]['url'] === 'https://f.example' && $cd['episode'] === PodPub_Episodes::next_number( $pid, 2 ) );
+check( 'copy: keeps title, description, show notes, keywords, season, people and funding; next number carries on', $cd['title'] === $latest->post_title && $cd['description'] === 'D' && $cd['show_notes'] === 'Notes1' && $cd['season'] === 2 && $cd['keywords'] === 'k1' && $cd['persons'][0]['name'] === 'Jo' && $cd['funding'][0]['url'] === 'https://f.example' && $cd['episode'] === PodPub_Episodes::next_number( $pid, 2 ) );
+$rr = esave( $pid, $latest->ID, array_merge( $ep, array( 'title' => $latest->post_title, 'published' => PodPub_Episodes::format_date( PodPub_Episodes::details( $latest->ID )['published'] ), 'explicit' => 'yes', 'description' => '', 'show_notes' => '<p>Start of the notes &amp; more.</p><p>Second.</p>' ) ) );
+check( 'description left empty: it is filled in from the start of the show notes', $rr['errors'] === array() && 'Start of the notes & more. Second.' === PodPub_Episodes::details( $latest->ID )['description'] );
 check( 'copy: leaves out guid, date, explicit, audio, soundbites, chapters, picture; status draft', $cd['guid'] === '' && $cd['explicit'] === '' && $cd['published'] > time() - 5 && $cd['audio'] === '' && $cd['external_url'] === '' && $cd['soundbites'] === array() && $cd['chapters'] === array() && $cd['image'] === '' && $cd['status'] === 'draft' );
 $empty_pid = PodPub_Feeds::create( 'Empty Show' );
 check( 'copy: a podcast with no episodes has nothing to copy', PodPub_Episodes::copy_defaults( $empty_pid ) === null );

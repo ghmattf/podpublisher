@@ -222,3 +222,10 @@ What sovereignfeeds.com offers, from its site (2026-11-20): create a feed (requi
 - Discard: a link under the title of a pending podcast (and the usual Delete after Create). It deletes the records only; no file is touched. The list page shows a pending podcast as "Not created yet: continue set-up".
 - Wizard is for adopting only; new podcasts are unchanged. Post author and categories are chosen on step 3 (defaults: the creating user, none).
 - Not checked: the screens in a browser; a Create that fails on a read-only folder (the tests run as root).
+
+112. **Short episode description, filled from the show notes; Subtitle and Summary removed (0.30.0).**
+- Owner's request. The episode's single description field is labelled *Short episode description* and sits under Show notes on the Notes tab. It is not `required` in the browser (it is on a hidden tab); the server requires it unless there are show notes.
+- Automatic fill: while the field is empty or still holds what was filled in, a small script copies the first 280 characters (`MAX_SHORT`; whole sentence if that keeps 40%, else whole word and an ellipsis; same rule as `short_text`) of the show notes text into it as the notes are edited; typing in the field stops it, clearing the field restarts it. On save, an empty field is filled from the show notes the same way (`notes_text` then `short_text`), so a saved episode always has one. No limit is enforced on a longer hand-written or adopted description.
+- The separate *Short description* field (`short_description`, decision 108) is gone: "short" mode now cuts the description with `short_text` (which leaves a short one unchanged).
+- Subtitle and Summary are removed everywhere: the form, save, copy-from-latest, the feed (`itunes:subtitle` / `itunes:summary` on items are no longer written) and adopt (an item's summary is still used as the description when it has none). Values already stored are ignored and are dropped from the feed at the next write. This is a change for adopted feeds that carried them.
+- Not checked: the script with the real TinyMCE editor in a browser (tested with a stub).
