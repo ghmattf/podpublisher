@@ -194,6 +194,21 @@ $rm = new ReflectionMethod( 'PodPub_Admin', 'render_p20_fields_raw' ); $rm->setA
 ob_start(); $rm->invoke( null, 'podpub_p20', $nd, array(), false ); $h = ob_get_clean();
 check( 'form: a keysend recipient is shown read-only, with only the split and Remove to change', false !== strpos( $h, 'Keysend recipients (kept from the adopted feed)' ) && false !== strpos( $h, '03b6f613e88bd874' ) && false !== strpos( $h, 'name="podpub_p20[node_recipients][0][split]" value="50"' ) && false !== strpos( $h, 'name="podpub_p20[node_recipients][0][remove]"' ) && false !== strpos( $h, 'name="podpub_p20[node_recipients][0][ref]"' ) && 0 === preg_match( '/name="podpub_p20\[node_recipients\]\[0\]\[(address|name)\]"/', $h ) );
 
+// ---- 0.28.0: rich text in descriptions, the question and the show notes editor ----
+function wp_editor( $content, $id, $a = array() ) { $GLOBALS['editor'] = array( 'content' => $content, 'id' => $id, 'args' => $a ); echo '<div id="wp-' . $id . '-wrap">[editor]</div>'; }
+$rx = str_replace( '<description>', '<description><![CDATA[<p>Hello <a href="https://x.example/">there</a></p>]]></description><!--', file_get_contents( __DIR__ . '/fixtures/v4v_spotlight_sample.xml' ) );
+$rx = preg_replace( '#<description><!--(.*?)</description>#s', '<description><![CDATA[<p>Hello <a href="https://x.example/">there</a></p>]]></description>', file_get_contents( __DIR__ . '/fixtures/v4v_spotlight_sample.xml' ), 1 );
+$rxp = put( "$tmp/uploads/rich.xml", $rx );
+$h = screen( $rxp );
+check( 'html question: the report asks whether to import rich text into the show notes, defaulting to no', false !== strpos( $h, 'Rich text in the descriptions' ) && false !== strpos( $h, 'name="podpub_choice[html_notes]" value="yes"' ) && false !== strpos( $h, 'value="no" checked' ) && false !== strpos( $h, 'turns on WordPress posts' ) );
+$h = screen( $cxp );
+$GLOBALS['editor'] = null;
+$_GET['episode'] = 'new';
+ob_start(); PodPub_Admin::render_feed( $nid ); $h = ob_get_clean();
+unset( $_GET['episode'] );
+check( 'editor: the new-episode form uses the WordPress editor for the show notes, without media buttons, saved in the same field', is_array( $GLOBALS['editor'] ) && 'ep_notes' === $GLOBALS['editor']['id'] && 'podpub_ep[show_notes]' === $GLOBALS['editor']['args']['textarea_name'] && false === $GLOBALS['editor']['args']['media_buttons'] && false !== strpos( $h, 'id="wp-ep_notes-wrap"' ) );
+check( 'editor: the form saves the editor before it submits', false !== strpos( $h, 'tinymce.triggerSave' ) );
+
 echo $fail ? "\nSOME FAILED\n" : "\nall ok\n";
 exec( 'rm -rf ' . escapeshellarg( $tmp ) );
 exit( $fail );

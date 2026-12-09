@@ -843,7 +843,7 @@ JS;
 		echo '<div class="podpub-dialog-foot"><button type="button" class="button button-primary" data-answer="yes" autofocus>Yes</button><button type="button" class="button" data-answer="no">No, leave the page alone</button><button type="button" class="button" data-answer="back">Back to editing</button></div>';
 		echo '</div></dialog>';
 		echo '<script>(function(){var h=document.getElementById("' . $h . '"),d=document.getElementById("' . $h . '_dlg"),f=h&&h.form;if(!f||!d||typeof d.showModal!=="function")return;var ok=false;
-f.addEventListener("submit",function(e){if(ok||(e.submitter&&e.submitter.name==="podpub_as_draft"))return;e.preventDefault();d.showModal();});
+f.addEventListener("submit",function(e){if(window.tinymce&&tinymce.triggerSave)tinymce.triggerSave();if(ok||(e.submitter&&e.submitter.name==="podpub_as_draft"))return;e.preventDefault();d.showModal();});
 d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 [].slice.call(d.querySelectorAll("[data-answer]")).forEach(function(b){b.addEventListener("click",function(){var a=b.getAttribute("data-answer");d.close();if(a==="back")return;h.value=a;ok=true;HTMLFormElement.prototype.submit.call(f);});});
 })();</script>';
@@ -872,7 +872,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '</div></dialog>';
 		echo '<script>(function(){var f=document.getElementById("ep_post").form,d=document.getElementById("ep_post_dlg"),h=document.getElementById("ep_post");if(!f||!d||typeof d.showModal!=="function")return;
 var ok=false;
-f.addEventListener("submit",function(e){if(ok||(e.submitter&&e.submitter.name==="podpub_as_draft"))return;e.preventDefault();d.showModal();});
+f.addEventListener("submit",function(e){if(window.tinymce&&tinymce.triggerSave)tinymce.triggerSave();if(ok||(e.submitter&&e.submitter.name==="podpub_as_draft"))return;e.preventDefault();d.showModal();});
 d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 [].slice.call(d.querySelectorAll("[data-post-answer]")).forEach(function(b){b.addEventListener("click",function(){var a=b.getAttribute("data-post-answer");d.close();if(a==="back")return;h.value=a;ok=true;HTMLFormElement.prototype.submit.call(f);});});
 })();</script>';
@@ -1342,7 +1342,25 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		self::render_chunk_input( 'image', 'podpub_ep_image', 'podpub_ep[image_staged]', 'image/jpeg,image/png,image/gif', $v( 'image_staged', '' ), 'ep_img' );
 		echo '<p class="description">Optional. JPEG, PNG or GIF, square, 1400 to 3000 pixels. Smaller copies are made automatically for apps to use (not for a GIF). Without one, apps use the podcast\'s show art.</p></td></tr>';
 		echo '<tr><th scope="row"><label for="ep_short">Short description</label></th><td><textarea id="ep_short" name="podpub_ep[short_description]" rows="2" maxlength="' . (int) PodPub_Episodes::MAX_SHORT . '" class="large-text">' . esc_textarea( $v( 'short_description', $d['short_description'] ) ) . '</textarea><p class="description">Optional, up to ' . (int) PodPub_Episodes::MAX_SHORT . ' characters. Only used when the podcast&rsquo;s Details say to send a short description and a link to the full show notes; if empty, the start of the description is used.</p></td></tr>';
-		echo '<tr><th scope="row"><label for="ep_notes">Show notes</label></th><td><textarea id="ep_notes" name="podpub_ep[show_notes]" rows="8" class="large-text code">' . esc_textarea( $v( 'show_notes', $d['show_notes'] ) ) . '</textarea><p class="description">Optional. Links and simple formatting only (a, b, strong, i, em, br, p, ul, ol, li, h2-h4, blockquote); anything else is removed.</p></td></tr>';
+		echo '<tr><th scope="row"><label for="ep_notes">Show notes</label></th><td>';
+		$notes_now = $v( 'show_notes', $d['show_notes'] );
+		if ( function_exists( 'wp_editor' ) ) {
+			wp_editor( $notes_now, 'ep_notes', array(
+				'textarea_name'    => 'podpub_ep[show_notes]',
+				'textarea_rows'    => 12,
+				'media_buttons'    => false,
+				'drag_drop_upload' => false,
+				'tinymce'          => array(
+					'toolbar1'      => 'formatselect,bold,italic,underline,strikethrough,bullist,numlist,blockquote,hr,link,unlink,removeformat,undo,redo',
+					'toolbar2'      => '',
+					'block_formats' => 'Paragraph=p;Heading 2=h2;Heading 3=h3;Heading 4=h4',
+				),
+				'quicktags'        => array( 'buttons' => 'strong,em,link,ul,ol,li,block,hr,img,close' ),
+			) );
+		} else {
+			echo '<textarea id="ep_notes" name="podpub_ep[show_notes]" rows="8" class="large-text code">' . esc_textarea( $notes_now ) . '</textarea>';
+		}
+		echo '<p class="description">Optional. The full show notes: write them in the editor (use the Text tab for HTML). Links, bold, italic, underline, lists, headings, quotes, rules, pictures by web address, code and small text are kept; anything else (scripts, styles, colours, tables) is removed when you save. When WordPress posts are on, these show notes are the content of the episode&rsquo;s post.</p></td></tr>';
 		// Audio: three ways to give the episode its audio file.
 		$ed       = PodPub_Episodes::dir_name( $eid );
 		$url      = PodPub_Feeds::root_url( $id );
@@ -1733,6 +1751,19 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 				echo '<label><input type="radio" name="podpub_choice[' . esc_attr( $c['key'] ) . ']" value="old"> ' . esc_html( (string) $c['old'] ) . '</label></fieldset>';
 			}
 		}
+		$hn = isset( $r['html'] ) ? $r['html'] : array( 'episodes' => 0, 'show' => false );
+		if ( $hn['episodes'] > 0 || $hn['show'] ) {
+			$what = array();
+			if ( $hn['show'] ) {
+				$what[] = 'the podcast description';
+			}
+			if ( $hn['episodes'] > 0 ) {
+				$what[] = (int) $hn['episodes'] . ' episode description' . ( 1 === (int) $hn['episodes'] ? '' : 's' );
+			}
+			echo '<h4>Rich text in the descriptions</h4><p>' . esc_html( ucfirst( implode( ' and ', $what ) ) ) . ' ' . ( 1 === count( $what ) && ! $hn['show'] && 1 === (int) $hn['episodes'] ? 'has' : 'have' ) . ' HTML or rich text (links, lists, bold). A description is plain text, so the formatting will be stripped out of it. Do you want to keep it by importing it into the show notes?</p>';
+			echo '<fieldset style="margin:8px 0"><label><input type="radio" name="podpub_choice[html_notes]" value="yes"> Yes, import it into the show notes. This also turns on WordPress posts and the podcast page: each published episode gets a post, and the show notes are the content of that post.</label><br>';
+			echo '<label><input type="radio" name="podpub_choice[html_notes]" value="no" checked> No, leave the formatting out (the descriptions stay plain text).</label></fieldset>';
+		}
 		echo '<input type="hidden" name="action" value="podpub_adopt_confirm"><input type="hidden" name="podpub_source" value="' . esc_attr( $source ) . '"><input type="hidden" name="podpub_hash" value="' . esc_attr( $r['hash'] ) . '">';
 		wp_nonce_field( 'podpub_adopt_confirm' );
 		if ( $needs ) {
@@ -1816,6 +1847,8 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			foreach ( wp_unslash( $_POST['podpub_choice'] ) as $ck => $cv ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 				if ( is_string( $ck ) && 'old' === $cv ) {
 					$choices[ sanitize_key( $ck ) ] = 'old';
+				} elseif ( 'html_notes' === $ck && 'yes' === $cv ) {
+					$choices['html_notes'] = 'yes';
 				}
 			}
 		}

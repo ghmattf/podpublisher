@@ -28,6 +28,7 @@ step "Location search: parsing, cache, one-per-second lock, settings, OSM addres
 step "Adopt a feed: read, report lost tags, confirm, in-place write" php test_adopt.php
 step "Adopt a feed screen and confirm handler" php test_adopt_admin.php
 step "Adopt using the feed's own folder (0.26.0)" php test_adopt_folder.php
+step "Adopt: rich text as show notes (0.28.0)" php test_adopt_html.php
 step "Security hardening 0.24.4: HTML transcripts, shortcodes, Podcast Index notice" php test_hardening.php
 step "Install zip: plugin folder is named podpublisher inside the zip (so WordPress upgrades, not installs a second plugin)" bash -c 'z=$(mktemp -u).zip; ./build-zip.sh "$z" >/dev/null && rm -f "$z"'
 step "Admin screen script is valid JavaScript" node -e "

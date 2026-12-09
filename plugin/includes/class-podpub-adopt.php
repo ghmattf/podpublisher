@@ -600,6 +600,14 @@ class PodPub_Adopt {
 		if ( '' !== $medium && 'podcast' !== $medium ) {
 			$prob[] = 'The feed\'s podcast:medium is "' . $medium . '"; PodPublisher writes "podcast".';
 		}
+		$about = '';
+		if ( preg_match( '/<[a-z!\/][^>]*>/i', $desc ) ) {
+			$ac = PodPub_Episodes::clean_show_notes( $desc );
+			if ( '' !== self::plain( $ac ) && mb_strlen( $ac ) <= PodPub_Details::MAX_DESCRIPTION ) {
+				$about = $ac;
+			}
+		}
+		$m['about_html'] = $about;
 		$m['title']      = self::squash( $title );
 		$m['image_url']  = $img;
 		$m['guid']       = $guid;
@@ -705,11 +713,20 @@ class PodPub_Adopt {
 		if ( '' !== $notes ) {
 			$clean = PodPub_Episodes::clean_show_notes( $notes );
 			if ( self::squash( $clean ) !== self::squash( $notes ) ) {
-				self::bump( $agg, 'notes', 'Show notes simplified (PodPublisher keeps only links, bold, italic, paragraphs, lists, headings and quotes)', $title );
+				self::bump( $agg, 'notes', 'Show notes simplified (PodPublisher keeps only links, bold, italic, underline, paragraphs, lists, headings, quotes, rules, code and pictures)', $title );
 			}
 			if ( mb_strlen( $clean ) > PodPub_Episodes::MAX_SHOW_NOTES ) {
 				self::bump( $agg, 'noteslong', 'Show notes too long to keep (limit ' . PodPub_Episodes::MAX_SHOW_NOTES . ' characters; they will be left empty)', $title );
 				$notes = '';
+			}
+		}
+
+		// Rich text in the description, when the feed has no separate show notes: it can be offered as show notes.
+		$rich = '';
+		if ( '' === $notes && preg_match( '/<[a-z!\/][^>]*>/i', $desc ) ) {
+			$rc = PodPub_Episodes::clean_show_notes( $desc );
+			if ( '' !== self::plain( $rc ) && mb_strlen( $rc ) <= PodPub_Episodes::MAX_SHOW_NOTES ) {
+				$rich = $rc;
 			}
 		}
 
@@ -826,6 +843,7 @@ class PodPub_Adopt {
 			'guid'      => self::ftxt( $item, 'rss', 'guid' ),
 			'audio'     => $audio,
 			'image_url' => self::at( self::first( $item, 'itunes', 'image' ), 'href' ),
+			'notes_html' => $rich,
 		);
 	}
 
@@ -1031,6 +1049,14 @@ class PodPub_Adopt {
 				}
 			}
 		}
+		$html_n    = 0;
+		foreach ( $m['episodes'] as $he ) {
+			if ( '' !== $he['notes_html'] ) {
+				++$html_n;
+			}
+		}
+		$html_show = '' !== $m['about_html'];
+		$html_yes  = ( $html_n > 0 || $html_show ) && isset( $choices['html_notes'] ) && 'yes' === $choices['html_notes'];
 		$problems = $m['problems'];
 		$cf       = isset( $loaded['body'] ) ? substr_count( (string) $loaded['body'], 'data-cfemail=' ) : 0;
 		if ( $cf > 0 ) {
@@ -1049,6 +1075,9 @@ class PodPub_Adopt {
 			return new WP_Error( 'podpub_adopt', 'This feed cannot be adopted: ' . implode( ' ', $r['errors'] ) );
 		}
 		$details = array_merge( $r['data'], self::p20_clean( $m['p20_in'], false, 'The podcast', $problems ) );
+		if ( $html_yes && $html_show ) {
+			$details['description_html'] = $m['about_html'];
+		}
 		if ( '' === $m['guid'] ) {
 			$m['guid'] = '' !== $target['url'] ? PodPub_FeedXml::guid_for_url( $target['url'] ) : PodPub_FeedXml::random_guid();
 		}
@@ -1061,6 +1090,9 @@ class PodPub_Adopt {
 		$used     = array();
 		foreach ( $m['episodes'] as $e ) {
 			$has = '' !== $e['audio']['url'];
+			if ( $html_yes && '' !== $e['notes_html'] && '' === $e['in']['show_notes'] ) {
+				$e['in']['show_notes'] = $e['notes_html'];
+			}
 			$s   = PodPub_Episodes::sanitize( $e['in'], PodPub_Episodes::defaults(), $has, false );
 			if ( $s['errors'] ) {
 				$problems[] = 'Episode "' . $e['title'] . '" cannot be adopted and is left out: ' . implode( ' ', $s['errors'] );
@@ -1125,7 +1157,7 @@ class PodPub_Adopt {
 		$new  = self::parse( $xml );
 		$lost = is_wp_error( $new ) ? array() : self::lost( $loaded['dom'], $new );
 
-		$sig    = array( $problems, array_map( function ( $l ) { return array( $l['label'], $l['old'], $l['new'] ); }, $lost ), $target['in_place'], $target['root'] ?? '', ! empty( $target['subfolder'] ), $matched, count( $episodes ), $pub, $draft, $m['conflicts'], isset( $loaded['body'] ) ? sha1( (string) $loaded['body'] ) : '' );
+		$sig    = array( $problems, array_map( function ( $l ) { return array( $l['label'], $l['old'], $l['new'] ); }, $lost ), $target['in_place'], $target['root'] ?? '', ! empty( $target['subfolder'] ), $matched, count( $episodes ), $pub, $draft, $m['conflicts'], $html_n, $html_show, isset( $loaded['body'] ) ? sha1( (string) $loaded['body'] ) : '' );
 		$report = array(
 			'title'     => $m['title'],
 			'episodes'  => count( $m['episodes'] ),
@@ -1136,13 +1168,14 @@ class PodPub_Adopt {
 			'problems'  => $problems,
 			'lost'      => $lost,
 			'conflicts' => $m['conflicts'],
+			'html'      => array( 'episodes' => $html_n, 'show' => $html_show, 'chosen' => $html_yes ),
 			'target'    => $target,
 			'guid'      => $m['guid'],
 			'hash'      => substr( sha1( json_encode( $sig ) ), 0, 20 ),
 		);
 		return array(
 			'report' => $report,
-			'final'  => array( 'title' => $m['title'], 'details' => $details, 'image_url' => $m['image_url'], 'episodes' => $episodes, 'target' => $target ),
+			'final'  => array( 'title' => $m['title'], 'details' => $details, 'image_url' => $m['image_url'], 'episodes' => $episodes, 'target' => $target, 'html_yes' => $html_yes ),
 		);
 	}
 
@@ -1411,6 +1444,22 @@ class PodPub_Adopt {
 					$d['image_sizes'] = $pic['sizes'];
 					update_post_meta( $eid, PodPub_Episodes::META, $d );
 				}
+			}
+		}
+
+		// Rich text was imported as show notes: turn on WordPress posts and the podcast page, and make a post for each published episode.
+		if ( ! empty( $f['html_yes'] ) ) {
+			$ps = PodPub_Posts::save_settings( $id, array( 'enabled' => 1, 'page' => 1 ) );
+			$warnings = array_merge( $warnings, $ps['errors'], $ps['warnings'] );
+			if ( ! $ps['errors'] ) {
+				$made = 0;
+				foreach ( PodPub_Episodes::all( $id ) as $ep ) {
+					$pr       = PodPub_Posts::sync_episode( $id, $ep->ID );
+					$warnings = array_merge( $warnings, $pr['warnings'] );
+					$made    += $pr['post'] ? 1 : 0;
+				}
+				$warnings   = array_merge( $warnings, PodPub_Posts::sync_page( $id, true ) );
+				$warnings[] = 'WordPress posts and the podcast page were turned on, and ' . $made . ' episode post' . ( 1 === $made ? '' : 's' ) . ' made, using the imported show notes.';
 			}
 		}
 

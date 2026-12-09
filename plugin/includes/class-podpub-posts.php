@@ -359,7 +359,9 @@ class PodPub_Posts {
 		if ( '' !== $base && '' !== $d['image'] ) {
 			$h .= '<p><img src="' . esc_url( $base . '/' . $d['image'] ) . '" alt="" width="300" height="300"></p>' . "\n";
 		}
-		if ( '' !== trim( $d['description'] ) ) {
+		if ( '' !== trim( $d['description_html'] ) ) {
+			$h .= $d['description_html'] . "\n"; // Already cleaned to a small set of tags when it was saved.
+		} elseif ( '' !== trim( $d['description'] ) ) {
 			$h .= '<p>' . esc_html( $d['description'] ) . '</p>' . "\n";
 		}
 		$rows = array();
