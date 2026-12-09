@@ -1406,7 +1406,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		}
 		echo '</h2>';
 		if ( $copied ) {
-			echo '<p class="description">Started from the latest episode: the title, description, show notes, subtitle, summary, keywords, season, people, funding, location, licence, payments and comments are copied. Not copied: the guid (each episode gets its own), the date and time, the explicit choice, the audio and anything tied to the audio (chapters, transcripts, soundbites, alternate files, picture, time splits). Change the title and anything else that differs.</p>';
+			echo '<p class="description">Started from the latest episode: the title, short description, show notes, keywords, season, people, funding, location, licence, payments and comments are copied. Not copied: the guid (each episode gets its own), the date and time, the explicit choice, the audio and anything tied to the audio (chapters, transcripts, soundbites, alternate files, picture, time splits). Change the title and anything else that differs.</p>';
 		} elseif ( ! $post ) {
 			echo '<p class="description">Starting empty. The season and episode number carry on from the latest episode.</p>';
 		}
@@ -1416,9 +1416,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '<input type="hidden" name="podpub_tab" value="" data-podpub-tabfield>';
 		ob_start();
 		echo '<tr><th scope="row"><label for="ep_title">Title</label></th><td><input type="text" id="ep_title" class="regular-text" required name="podpub_ep[title]" value="' . esc_attr( $v( 'title', $title ) ) . '"></td></tr>';
-		echo '<tr><th scope="row"><label for="ep_desc">Description</label></th><td><textarea id="ep_desc" name="podpub_ep[description]" rows="3" class="large-text" required>' . esc_textarea( $v( 'description', $d['description'] ) ) . '</textarea><p class="description">Plain text summary shown in podcast apps.</p></td></tr>';
-		echo '<tr><th scope="row"><label for="ep_sub">Subtitle</label></th><td><input type="text" id="ep_sub" class="large-text" maxlength="255" name="podpub_ep[subtitle]" value="' . esc_attr( $v( 'subtitle', $d['subtitle'] ) ) . '"><p class="description">Optional. One short line.</p></td></tr>';
-		echo '<tr><th scope="row"><label for="ep_sum">Summary</label></th><td><textarea id="ep_sum" name="podpub_ep[summary]" rows="3" class="large-text">' . esc_textarea( $v( 'summary', $d['summary'] ) ) . '</textarea><p class="description">Optional. A longer plain text summary for apps that show one.</p></td></tr>';
+		echo '<tr><th scope="row"><label for="ep_desc">Short episode description</label></th><td><textarea id="ep_desc" name="podpub_ep[description]" rows="3" class="large-text" data-podpub-auto data-max="' . (int) PodPub_Episodes::MAX_SHORT . '">' . esc_textarea( $v( 'description', $d['description'] ) ) . '</textarea><p class="description">Plain text shown in podcast apps. While you have not typed here yourself it is filled in from the first ' . (int) PodPub_Episodes::MAX_SHORT . ' characters of the show notes above; clear it to have it filled in again. Left empty, it is filled in from the show notes when you save.</p></td></tr>';
 		echo '<tr><th scope="row"><label for="ep_kw">Keywords</label></th><td><input type="text" id="ep_kw" class="regular-text" maxlength="255" name="podpub_ep[keywords]" value="' . esc_attr( $v( 'keywords', $d['keywords'] ) ) . '"><p class="description">Optional, separated by commas.</p></td></tr>';
 		$ex = $v( 'explicit', $d['explicit'] );
 		echo '<tr><th scope="row"><label for="ep_ex">Explicit *</label></th><td><select id="ep_ex" name="podpub_ep[explicit]" required><option value=""' . selected( $ex, '', false ) . '>Choose&hellip;</option><option value="yes"' . selected( $ex, 'yes', false ) . '>Yes, this episode is explicit</option><option value="no"' . selected( $ex, 'no', false ) . '>No, it is not</option></select></td></tr>';
@@ -1428,7 +1426,6 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		}
 		self::render_chunk_input( 'image', 'podpub_ep_image', 'podpub_ep[image_staged]', 'image/jpeg,image/png,image/gif', $v( 'image_staged', '' ), 'ep_img' );
 		echo '<p class="description">Optional. JPEG, PNG or GIF, square, 1400 to 3000 pixels. Smaller copies are made automatically for apps to use (not for a GIF). Without one, apps use the podcast\'s show art.</p></td></tr>';
-		echo '<tr><th scope="row"><label for="ep_short">Short description</label></th><td><textarea id="ep_short" name="podpub_ep[short_description]" rows="2" maxlength="' . (int) PodPub_Episodes::MAX_SHORT . '" class="large-text">' . esc_textarea( $v( 'short_description', $d['short_description'] ) ) . '</textarea><p class="description">Optional, up to ' . (int) PodPub_Episodes::MAX_SHORT . ' characters. Only used when the podcast&rsquo;s Details say to send a short description and a link to the full show notes; if empty, the start of the description is used.</p></td></tr>';
 		echo '<tr><th scope="row"><label for="ep_notes">Show notes</label></th><td>';
 		$notes_now = $v( 'show_notes', $d['show_notes'] );
 		if ( function_exists( 'wp_editor' ) ) {
@@ -1522,6 +1519,13 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '<p class="podpub-dialog-err" role="alert"></p>';
 		echo '<div class="podpub-dialog-foot"><button type="button" class="button button-primary" data-podpub-audio-ok>OK</button><button type="button" class="button" data-podpub-audio-cancel>Cancel</button></div>';
 		echo '</div></dialog>';
+		echo '<script>(function(){var d=document.querySelector("[data-podpub-auto]");if(!d)return;var max=parseInt(d.getAttribute("data-max"),10)||280;
+function notes(){var e=window.tinymce&&tinymce.get("ep_notes");if(e&&!e.isHidden())return e.getContent();var t=document.getElementById("ep_notes");return t?t.value:"";}
+function text(h){h=h.replace(/<\/(p|li|h[1-6]|blockquote|pre)>|<br\s*\/?>|<hr\s*\/?>/gi," ");var b=new DOMParser().parseFromString(h,"text/html").body;return(b.textContent||"").replace(/\s+/g," ").trim();}
+function shorten(t){if(t.length<=max)return t;var c=t.slice(0,max),m=c.match(new RegExp("^(.{"+Math.ceil(max*0.4)+",}[.!?])(?:\\s|$)"));if(m)return m[1];c=t.slice(0,max-1);if(t.charAt(max-1)!==" ")c=c.replace(/\s+\S*$/,"");return c.replace(/[ ,;:\-\u2013\u2014]+$/,"")+"\u2026";}
+var last=notes(),auto=d.value===""||d.value===shorten(text(last));
+d.addEventListener("input",function(){auto=d.value==="";});
+setInterval(function(){var n=notes();if(n===last)return;last=n;if(auto)d.value=shorten(text(n));},700);})();</script>';
 		echo '<script>(function(){var s=document.getElementById("ep_src");if(!s)return;function f(){document.querySelectorAll("[data-podpub-src]").forEach(function(e){e.hidden=e.getAttribute("data-podpub-src")!==s.value;});}s.addEventListener("change",f);f();})();</script>';
 		echo '</td></tr>';
 		echo '<tr><th scope="row"><label for="ep_date">Date and time</label></th><td><input type="datetime-local" id="ep_date" name="podpub_ep[published]" required value="' . esc_attr( $v( 'published', PodPub_Episodes::format_date( $d['published'] ) ) ) . '"><p class="description">In the site time zone.</p></td></tr>';
@@ -1557,9 +1561,9 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			return $h . '</table>';
 		};
 		$tabs = array(
-			'episode' => array( 'label' => 'Episode', 'html' => $group( array( 'ep_img', 'ep_title', 'ep_desc', 'ep_date', 'ep_type', 'ep_season', 'ep_num', 'ep_ex' ) ) ),
+			'episode' => array( 'label' => 'Episode', 'html' => $group( array( 'ep_img', 'ep_title', 'ep_date', 'ep_type', 'ep_season', 'ep_num', 'ep_ex' ) ) ),
 			'media'   => array( 'label' => 'Media', 'html' => $group( array( 'ep_audio_open' ) ) ),
-			'notes'   => array( 'label' => 'Notes', 'html' => $group( array( 'ep_notes', 'ep_sub', 'ep_sum', 'ep_kw' ) ) ),
+			'notes'   => array( 'label' => 'Notes', 'html' => $group( array( 'ep_notes', 'ep_desc', 'ep_kw' ) ) ),
 		);
 		ob_start();
 		self::render_p20_fields( 'podpub_ep', $d, $in, true, $eid ? array( 'podcast' => (int) $id, 'episode' => $eid ) : null );

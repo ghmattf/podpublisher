@@ -704,11 +704,6 @@ class PodPub_Adopt {
 			$dplain = mb_substr( $dplain, 0, PodPub_Episodes::MAX_DESCRIPTION );
 			self::bump( $agg, 'desclong', 'Description shortened to ' . PodPub_Episodes::MAX_DESCRIPTION . ' characters', $title );
 		}
-		$splain = self::plain( $sum );
-		if ( mb_strlen( $splain ) > PodPub_Episodes::MAX_DESCRIPTION ) {
-			$splain = mb_substr( $splain, 0, PodPub_Episodes::MAX_DESCRIPTION );
-			self::bump( $agg, 'sumlong', 'Summary shortened to ' . PodPub_Episodes::MAX_DESCRIPTION . ' characters', $title );
-		}
 		$notes = self::txt( self::first( $item, 'content', 'encoded' ) );
 		if ( '' !== $notes ) {
 			$clean = PodPub_Episodes::clean_show_notes( $notes );
@@ -800,8 +795,6 @@ class PodPub_Adopt {
 			'type'        => $etype,
 			'duration'    => $dur_text,
 			'explicit'    => self::explicit_of( self::ftxt( $item, 'itunes', 'explicit' ) ),
-			'subtitle'    => self::ftxt( $item, 'itunes', 'subtitle' ),
-			'summary'     => $splain,
 			'keywords'    => self::ftxt( $item, 'itunes', 'keywords' ),
 			'status'      => ( '' !== $audio['url'] && ! $nodate ) ? 'published' : 'draft',
 		);
