@@ -86,6 +86,7 @@ function wp_create_nonce( $a = '' ) { return 'n'; }
 function wp_json_encode( $v ) { return json_encode( $v ); }
 $GLOBALS['trans'] = array();
 function screen( $src ) { $_GET = array( 'page' => 'podpublisher', 'action' => 'import' ); if ( '' !== $src ) { $_GET['podpub_source'] = $src; $_GET['_wpnonce'] = 'n'; } ob_start(); PodPub_Admin::render_list(); return ob_get_clean(); }
+function create_now( $pid ) { $_POST = array( 'podpub_id' => $pid ); try { PodPub_Admin::handle_create_podcast(); } catch ( Redirect $r ) { return $r->to; } return 'no redirect'; }
 function confirm( $post ) { $_POST = $post; try { PodPub_Admin::handle_adopt_confirm(); } catch ( Redirect $r ) { return $r->to; } return 'no redirect'; }
 
 mkdir( "$tmp/uploads/old", 0755, true );
@@ -134,12 +135,62 @@ delete_transient( 'podpub_notice_1' );
 $to = confirm( array( 'podpub_source' => $OLD, 'podpub_hash' => $hash, 'podpub_confirm' => '1' ) );
 $n  = get_transient( 'podpub_notice_1' );
 $pods = get_posts( array( 'post_type' => 'podpub_feed' ) );
-check( 'confirm: with the right hash and tick the podcast is created and the owner goes to its page', 1 === count( $pods ) && false !== strpos( $to, 'podpublisher-feed-' . $pods[0]->ID ) && ! empty( $n['adopted'] ) && $n['adopted']['written'] );
-check( 'confirm: the old feed is now written by PodPublisher at the same address, with a backup', file_exists( $OLD . '.bak' ) && false !== strpos( file_get_contents( $OLD ), 'PodPublisher' ) );
-
+check( 'confirm: with the right hash and tick the podcast is set up (not created) and the owner goes to its first step', 1 === count( $pods ) && false !== strpos( $to, 'podpublisher-feed-' . $pods[0]->ID ) && false !== strpos( $to, 'step=details' ) && ! empty( $n['staged'] ) && PodPub_Feeds::is_pending( $pods[0]->ID ) );
+check( 'confirm: nothing written yet: the old feed is untouched, no backup, no pages or posts, no folder or marker', file_get_contents( $OLD ) === $FIX && ! file_exists( $OLD . '.bak' ) && array() === get_posts( array( 'post_type' => 'page' ) ) && ! file_exists( $tmp . '/uploads/old/' . PodPub_Storage::MARKER ) );
 $pid = $pods[0]->ID;
-$h = ''; ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
-check( 'podcast page: shows the adopted notice and the kept feed address', false !== strpos( $h, 'Feed adopted' ) && false !== strpos( $h, esc_html( $OLDURL ) ) );
+ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
+check( 'wizard: the first step shows Nothing has been written yet, the steps, Save and continue, and Discard', false !== strpos( $h, 'Nothing has been written yet' ) && false !== strpos( $h, '1. Details' ) && false !== strpos( $h, '5. Feed and files' ) && false !== strpos( $h, 'Save and continue' ) && false !== strpos( $h, 'Discard this set-up' ) && false === strpos( $h, 'Save and write feed' ) && false === strpos( $h, 'Delete podcast' ) );
+check( 'wizard: later steps are not open yet', false !== strpos( $h, 'aria-disabled="true">2. Podcasting 2.0' ) );
+$_GET = array( 'step' => 'feed' );
+ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
+check( 'wizard: asking for a later step shows the first one instead', false !== strpos( $h, 'Save and continue' ) && false === strpos( $h, '>Create podcast</h2>' ) );
+// Saving a step stores it, writes nothing and moves on.
+$dd = PodPub_Details::get( $pid );
+$_POST = array( 'podpub_id' => $pid, 'podpub' => array( 'title' => $pods[0]->post_title, 'description' => 'Wizard description', 'language' => $dd['language'], 'explicit' => 'no', 'type' => 'episodic', 'author' => 'A', 'desc_mode' => 'full' ) ); $_FILES = array();
+try { PodPub_Admin::handle_save_details(); } catch ( Redirect $r ) { $to = $r->to; }
+check( 'wizard: Save and continue stores the details, goes to step 2 and writes nothing', 'Wizard description' === PodPub_Details::get( $pid )['description'] && false !== strpos( $to, 'step=p20' ) && file_get_contents( $OLD ) === $FIX && PodPub_Feeds::is_pending( $pid ) );
+$_GET = array( 'step' => 'p20' );
+ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
+check( 'wizard: step 2 is open after step 1 is saved', false !== strpos( $h, 'name="podpub_p20' ) );
+$_POST = array( 'podpub_id' => $pid, 'podpub_p20' => array() );
+try { PodPub_Admin::handle_save_p20(); } catch ( Redirect $r ) { $to = $r->to; }
+check( 'wizard: Podcasting 2.0 step stores and goes to the WordPress posts step', false !== strpos( $to, 'step=posts' ) && file_get_contents( $OLD ) === $FIX );
+$_POST = array( 'podpub_id' => $pid, 'podpub_posts' => array( 'enabled' => '1', 'page' => '1' ) );
+try { PodPub_Admin::handle_save_posts(); } catch ( Redirect $r ) { $to = $r->to; }
+check( 'wizard: the posts step goes to Review episodes and makes no page or post', false !== strpos( $to, 'step=episodes' ) && array() === get_posts( array( 'post_type' => 'page' ) ) );
+$_GET = array( 'step' => 'episodes' );
+ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
+check( 'wizard: Review episodes lists the episodes, offers no Add episode or live form, and continues to the last step', false === strpos( $h, 'Add episode' ) && false !== strpos( $h, 'Continue' ) );
+$eps0 = PodPub_Episodes::all( $pid );
+$_GET = array( 'episode' => (string) $eps0[0]->ID );
+ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
+check( 'wizard: an episode opens read-only (whole form disabled, view only note)', false !== strpos( $h, '<fieldset disabled' ) && false !== strpos( $h, 'View only' ) );
+$_POST = array( 'podpub_id' => $pid ); $threw = false;
+try { PodPub_Admin::handle_save_episode(); } catch ( Redirect $r ) { $threw = false !== strpos( $r->to, 'step=feed' ); } catch ( Exception $e ) { $threw = true; }
+check( 'wizard: saving an episode is refused while the podcast is not created', $threw );
+$_GET = array( 'step' => 'feed' );
+ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
+check( 'wizard: the last step has Create podcast with the in-place rewrite and backup warning, and no Delete podcast', false !== strpos( $h, 'value="podpub_create_podcast"' ) && false !== strpos( $h, 'Create podcast</button>' ) && false !== strpos( $h, 'rewrites the existing feed file in place' ) && false !== strpos( $h, '.bak' ) && false === strpos( $h, 'Delete podcast' ) );
+check( 'wizard: feed write is refused while pending', is_wp_error( PodPub_FeedXml::write( $pid, true ) ) && file_get_contents( $OLD ) === $FIX );
+$_GET = array();
+$to = create_now( $pid );
+$n  = get_transient( 'podpub_notice_1' );
+check( 'create: Create podcast makes it, writes the feed in place with a backup, and goes to the podcast page', ! PodPub_Feeds::is_pending( $pid ) && file_exists( $OLD . '.bak' ) && file_get_contents( $OLD . '.bak' ) === $FIX && false !== strpos( file_get_contents( $OLD ), 'PodPublisher' ) && false !== strpos( $to, 'podpublisher-feed-' . $pid ) && ! empty( $n['adopted'] ) );
+check( 'create: the page and the posts were made as chosen', array() !== get_posts( array( 'post_type' => 'page' ) ) );
+ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
+check( 'podcast page: shows the created notice and the kept feed address', false !== strpos( $h, 'Podcast created' ) && false !== strpos( $h, esc_html( $OLDURL ) ) && false !== strpos( $h, 'Delete podcast' ) );
+
+// ---- Discard ----
+$DISC = put( "$tmp/uploads/disc.xml", $FIX );
+$dp = PodPub_Adopt::plan( PodPub_Adopt::load( $DISC ) );
+$to = confirm( array( 'podpub_source' => $DISC, 'podpub_hash' => $dp['report']['hash'], 'podpub_confirm' => '1' ) );
+preg_match( '/podpublisher-feed-(\d+)/', $to, $im ); $did = (int) $im[1];
+$_GET = array(); ob_start(); PodPub_Admin::render_list(); $h = ob_get_clean();
+check( 'list: a podcast being set up says so', false !== strpos( $h, 'Not created yet: continue set-up' ) );
+delete_transient( 'podpub_notice_1' );
+$_POST = array( 'podpub_id' => $did );
+try { PodPub_Admin::handle_delete_podcast(); } catch ( Redirect $r ) { $to = $r->to; }
+check( 'discard: removes the podcast, touches no file', null === get_post( $did ) && file_get_contents( $DISC ) === $FIX );
 
 // ---- Write feed anyway ----
 file_put_contents( $OLD, str_replace( '</channel>', '<podcast:mystery foo="bar"/></channel>', file_get_contents( $OLD ) ) );
@@ -182,6 +233,7 @@ preg_match( '/name="podpub_hash" value="([0-9a-f]{20})"/', $h, $hm );
 $to = confirm( array( 'podpub_source' => $cxp, 'podpub_hash' => $hm[1], 'podpub_confirm' => '1', 'podpub_choice' => array( 'category' => 'old' ) ) );
 preg_match( '/podpublisher-feed-(\d+)/', $to, $im );
 $nid = isset( $im[1] ) ? (int) $im[1] : 0;
+create_now( $nid );
 check( 'choices: confirming with the old value for the category uses it', $nid > 0 && 'Arts' === PodPub_Details::get( $nid )['category'] );
 ob_start(); PodPub_Admin::render_feed( $nid, 'e' . 0 ); $h = ob_get_clean();
 check( 'form: the podcast page shows no keysend table when the podcast block has none', false === strpos( $h, 'Keysend recipients (kept' ) );

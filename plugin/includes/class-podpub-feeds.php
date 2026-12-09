@@ -18,6 +18,12 @@ class PodPub_Feeds {
 	const META_FOLDER_KEY = '_podpub_folder_key';
 	/** Full path and public address of an adopted feed's own folder (used instead of a folder in the Podcast folder). */
 	const META_ROOT       = '_podpub_root';
+	/** An adopted podcast that is still being set up: nothing has been written to the disk or WordPress yet. */
+	const META_PENDING    = '_podpub_pending';
+	/** The set-up steps, in order (tab keys). */
+	const STEPS           = array( 'details', 'p20', 'posts', 'episodes', 'feed' );
+	/** True while Create podcast is running, so the writes it makes are allowed. */
+	public static $finalizing = false;
 	const META_ROOT_URL   = '_podpub_root_url';
 	const META_FEED_SHA  = '_podpub_feed_sha';
 	const META_FEED_URL  = '_podpub_feed_url';
@@ -78,10 +84,20 @@ class PodPub_Feeds {
 	 * @param string $title Podcast title.
 	 * @return int|WP_Error New id.
 	 */
-	public static function create( $title ) {
+	public static function create( $title, $stage = false ) {
 		$title = trim( sanitize_text_field( $title ) );
 		if ( '' === $title ) {
 			return new WP_Error( 'podpub_no_title', 'Please enter a title for the podcast.' );
+		}
+		if ( $stage ) {
+			// Only the name is chosen; the folder is made when the podcast is created.
+			$dir = PodPub_Storage::unique_name( PodPub_Storage::base_path(), $title, 'podcast' );
+			$id  = wp_insert_post( array( 'post_type' => self::POST_TYPE, 'post_status' => 'publish', 'post_title' => $title ), true );
+			if ( is_wp_error( $id ) ) {
+				return $id;
+			}
+			update_post_meta( $id, '_podpub_dir', $dir );
+			return $id;
 		}
 		$dir = PodPub_Storage::create_podcast_dir( $title );
 		if ( is_wp_error( $dir ) ) {
@@ -283,6 +299,61 @@ class PodPub_Feeds {
 	 */
 	public static function dir_name( $id ) {
 		return (string) get_post_meta( (int) $id, '_podpub_dir', true );
+	}
+
+	/**
+	 * The set-up state of a podcast being adopted, or an empty array when it is a normal podcast
+	 * (also while Create podcast is running).
+	 *
+	 * @param int $id Record id.
+	 * @return array { step, visited[], image_url, art, episode_images[eid => url], backup }
+	 */
+	public static function pending( $id ) {
+		if ( self::$finalizing ) {
+			return array();
+		}
+		return self::pending_raw( $id );
+	}
+
+	public static function pending_raw( $id ) {
+		$p = get_post_meta( (int) $id, self::META_PENDING, true );
+		return is_array( $p ) && $p ? array_merge( array( 'step' => 'details', 'visited' => array(), 'image_url' => '', 'art' => 'cover', 'episode_images' => array(), 'backup' => '', 'in_place' => false ), $p ) : array();
+	}
+
+	public static function is_pending( $id ) {
+		return array() !== self::pending( $id );
+	}
+
+	public static function set_pending( $id, $state ) {
+		update_post_meta( (int) $id, self::META_PENDING, $state );
+	}
+
+	/** Mark a set-up step as done and move on to the next one. */
+	public static function visit( $id, $step ) {
+		$p = self::pending_raw( $id );
+		$i = array_search( $step, self::STEPS, true );
+		if ( ! $p || false === $i ) {
+			return;
+		}
+		if ( ! in_array( $step, $p['visited'], true ) ) {
+			$p['visited'][] = $step;
+		}
+		$p['step'] = self::STEPS[ min( $i + 1, count( self::STEPS ) - 1 ) ];
+		self::set_pending( $id, $p );
+	}
+
+	/** May the owner open this step yet? Each step opens once the one before it is done. */
+	public static function step_open( $id, $step ) {
+		$p = self::pending_raw( $id );
+		$i = array_search( $step, self::STEPS, true );
+		if ( ! $p || false === $i ) {
+			return false;
+		}
+		return 0 === $i || in_array( self::STEPS[ $i - 1 ], $p['visited'], true );
+	}
+
+	public static function clear_pending( $id ) {
+		delete_post_meta( (int) $id, self::META_PENDING );
 	}
 
 	/**

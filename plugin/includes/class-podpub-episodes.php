@@ -63,7 +63,6 @@ class PodPub_Episodes {
 		return array_merge( array(
 			'description' => '',
 			'show_notes'  => '',
-			'short_description' => '', // Optional. Used instead of the start of the description when the podcast sends short descriptions.
 			'status'      => 'draft', // draft | published.
 			'published'   => 0,       // Unix time shown as the episode's date.
 			'season'      => 0,
@@ -77,8 +76,6 @@ class PodPub_Episodes {
 			'audio_size'  => 0,
 			'guid'        => '',      // Made once, never changes.
 			'explicit'    => '',      // '' = same as the podcast, yes, no.
-			'subtitle'    => '',
-			'summary'     => '',
 			'keywords'    => '',
 			'image'       => '',      // Episode picture inside the episode folder (image.jpg / .png / .gif).
 			'image_w'     => 0,
@@ -219,17 +216,18 @@ class PodPub_Episodes {
 		if ( '' === $title ) {
 			$errors[] = 'Please enter a title for the episode.';
 		}
-		$desc = trim( PodPub_Details::xml_clean( sanitize_textarea_field( $get( 'description' ) ) ) );
+		$notes = self::clean_show_notes( $get( 'show_notes' ) );
+		$desc  = trim( PodPub_Details::xml_clean( sanitize_textarea_field( $get( 'description' ) ) ) );
+		if ( '' === $desc && '' !== $notes ) {
+			$desc = self::short_text( self::notes_text( $notes ) ); // Left empty: the start of the show notes.
+		}
 		if ( '' === $desc ) {
-			$errors[] = 'Please enter a description.';
+			$errors[] = 'Please enter a short episode description (or show notes to take it from).';
 		} elseif ( mb_strlen( $desc ) > self::MAX_DESCRIPTION ) {
 			$errors[] = 'The description is too long (the limit is ' . self::MAX_DESCRIPTION . ' characters).';
 		}
 		$data['description'] = $desc;
 
-		$data['short_description'] = mb_substr( trim( PodPub_Details::xml_clean( sanitize_textarea_field( $get( 'short_description' ) ) ) ), 0, self::MAX_SHORT );
-
-		$notes = self::clean_show_notes( $get( 'show_notes' ) );
 		if ( mb_strlen( $notes ) > self::MAX_SHOW_NOTES ) {
 			$errors[] = 'The show notes are too long (the limit is ' . self::MAX_SHOW_NOTES . ' characters).';
 		}
@@ -270,13 +268,7 @@ class PodPub_Episodes {
 			$explicit = '';
 		}
 		$data['explicit'] = $explicit;
-		$data['subtitle'] = mb_substr( trim( PodPub_Details::xml_clean( sanitize_text_field( $get( 'subtitle' ) ) ) ), 0, 255 );
 		$data['keywords'] = mb_substr( trim( PodPub_Details::xml_clean( sanitize_text_field( $get( 'keywords' ) ) ) ), 0, 255 );
-		$summary          = trim( PodPub_Details::xml_clean( sanitize_textarea_field( $get( 'summary' ) ) ) );
-		if ( mb_strlen( $summary ) > self::MAX_DESCRIPTION ) {
-			$errors[] = 'The summary is too long (the limit is ' . self::MAX_DESCRIPTION . ' characters).';
-		}
-		$data['summary'] = $summary;
 
 		$data['status'] = 'published' === $get( 'status' ) ? 'published' : 'draft';
 		if ( 'published' === $data['status'] && ! $has_audio_after ) {
@@ -506,7 +498,7 @@ class PodPub_Episodes {
 
 	/**
 	 * Details for a new episode that starts from the podcast's latest one: the title,
-	 * description, show notes, subtitle, summary, keywords, season, type, people,
+	 * description, show notes, keywords, season, type, people,
 	 * funding, location, licence, payments and comments. Not copied: the guid (every
 	 * episode needs its own), the date and time, the explicit choice, and the audio
 	 * with everything tied to it (duration, chapters, transcripts, soundbites,
@@ -521,7 +513,7 @@ class PodPub_Episodes {
 		}
 		$last = self::details( $all[0]->ID );
 		$d    = self::defaults();
-		foreach ( array( 'description', 'show_notes', 'subtitle', 'summary', 'keywords', 'season', 'type', 'funding', 'locations', 'persons', 'license', 'value', 'social' ) as $k ) {
+		foreach ( array( 'description', 'show_notes', 'keywords', 'season', 'type', 'funding', 'locations', 'persons', 'license', 'value', 'social' ) as $k ) {
 			$d[ $k ] = $last[ $k ];
 		}
 		$d['title']     = $all[0]->post_title;
@@ -991,10 +983,27 @@ class PodPub_Episodes {
 	 * @param string $existing_dir Name of a folder already in the podcast's folder to use instead of making a new one.
 	 * @return int|WP_Error Episode record id.
 	 */
-	public static function import_record( $podcast_id, $title, $data, $existing_dir = '' ) {
-		$ep_dir = '' !== $existing_dir && $existing_dir === PodPub_Storage::slug( $existing_dir, '' ) && is_dir( PodPub_Feeds::root_path( $podcast_id ) . '/' . $existing_dir )
+	public static function import_record( $podcast_id, $title, $data, $existing_dir = '', $stage = false, &$taken = array() ) {
+		if ( $stage ) {
+			// Only the folder name is chosen (it is made when the podcast is created).
+			if ( '' !== $existing_dir && $existing_dir === PodPub_Storage::slug( $existing_dir, '' ) && is_dir( PodPub_Feeds::root_path( $podcast_id ) . '/' . $existing_dir ) ) {
+				$ep_dir = $existing_dir;
+			} else {
+				$parent = PodPub_Feeds::root_path( $podcast_id );
+				$ep_dir = PodPub_Storage::unique_name( $parent, $title, 'episode' );
+				$base   = $ep_dir;
+				$n      = 2;
+				while ( isset( $taken[ $ep_dir ] ) ) {
+					$suffix = '_' . $n++;
+					$ep_dir = substr( $base, 0, PodPub_Storage::MAX_NAME - strlen( $suffix ) ) . $suffix;
+				}
+			}
+			$taken[ $ep_dir ] = true;
+		} else {
+			$ep_dir = '' !== $existing_dir && $existing_dir === PodPub_Storage::slug( $existing_dir, '' ) && is_dir( PodPub_Feeds::root_path( $podcast_id ) . '/' . $existing_dir )
 			? $existing_dir
 			: PodPub_Storage::create_episode_dir( PodPub_Feeds::dir_name( $podcast_id ), $title, PodPub_Feeds::has_custom_root( $podcast_id ) ? PodPub_Feeds::root_path( $podcast_id ) : '' );
+		}
 		if ( is_wp_error( $ep_dir ) ) {
 			return $ep_dir;
 		}
@@ -1095,6 +1104,11 @@ class PodPub_Episodes {
 	 * @param int    $max  Longest result in characters.
 	 * @return string
 	 */
+	public static function notes_text( $html ) {
+		$t = preg_replace( '#</(p|li|h[1-6]|blockquote|pre)>|<br\s*/?>|<hr\s*/?>#i', ' ', (string) $html );
+		return trim( preg_replace( '/\s+/u', ' ', html_entity_decode( strip_tags( $t ), ENT_QUOTES, 'UTF-8' ) ) );
+	}
+
 	public static function short_text( $text, $max = self::MAX_SHORT ) {
 		$t = trim( preg_replace( '/\s+/u', ' ', (string) $text ) );
 		if ( mb_strlen( $t ) <= $max ) {
@@ -1123,7 +1137,7 @@ class PodPub_Episodes {
 		if ( 'short' !== $mode ) {
 			return $d['description'];
 		}
-		$s = '' !== trim( $d['short_description'] ) ? trim( $d['short_description'] ) : self::short_text( $d['description'] );
+		$s = self::short_text( $d['description'] );
 		if ( '' !== $post_url ) {
 			$s .= "\n\nFull show notes: " . $post_url;
 		}
