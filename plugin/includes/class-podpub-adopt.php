@@ -493,7 +493,7 @@ class PodPub_Adopt {
 		}
 		$dplain = self::plain( $desc );
 		if ( $dplain !== trim( $desc ) ) {
-			$prob[] = 'The podcast description has HTML; it will become plain text.';
+			$prob[] = 'The podcast description has HTML: the feed gets it as plain text, and the formatted version is kept on the podcast page.';
 		}
 		$lang = strtolower( str_replace( '_', '-', self::ftxt( $ch, 'rss', 'language' ) ) );
 		$langs = PodPub_Details::languages();
@@ -1056,7 +1056,7 @@ class PodPub_Adopt {
 			}
 		}
 		$html_show = '' !== $m['about_html'];
-		$html_yes  = ( $html_n > 0 || $html_show ) && isset( $choices['html_notes'] ) && 'yes' === $choices['html_notes'];
+		$html_yes  = $html_n > 0 && isset( $choices['html_notes'] ) && 'yes' === $choices['html_notes'];
 		$problems = $m['problems'];
 		$cf       = isset( $loaded['body'] ) ? substr_count( (string) $loaded['body'], 'data-cfemail=' ) : 0;
 		if ( $cf > 0 ) {
@@ -1075,8 +1075,8 @@ class PodPub_Adopt {
 			return new WP_Error( 'podpub_adopt', 'This feed cannot be adopted: ' . implode( ' ', $r['errors'] ) );
 		}
 		$details = array_merge( $r['data'], self::p20_clean( $m['p20_in'], false, 'The podcast', $problems ) );
-		if ( $html_yes && $html_show ) {
-			$details['description_html'] = $m['about_html'];
+		if ( $html_show ) {
+			$details['description_html'] = $m['about_html']; // The formatted show description goes on the podcast page; the feed gets plain text.
 		}
 		if ( '' === $m['guid'] ) {
 			$m['guid'] = '' !== $target['url'] ? PodPub_FeedXml::guid_for_url( $target['url'] ) : PodPub_FeedXml::random_guid();
@@ -1447,20 +1447,25 @@ class PodPub_Adopt {
 			}
 		}
 
-		// Rich text was imported as show notes: turn on WordPress posts and the podcast page, and make a post for each published episode.
-		if ( ! empty( $f['html_yes'] ) ) {
-			$ps = PodPub_Posts::save_settings( $id, array( 'enabled' => 1, 'page' => 1 ) );
-			$warnings = array_merge( $warnings, $ps['errors'], $ps['warnings'] );
-			if ( ! $ps['errors'] ) {
-				$made = 0;
-				foreach ( PodPub_Episodes::all( $id ) as $ep ) {
-					$pr       = PodPub_Posts::sync_episode( $id, $ep->ID );
-					$warnings = array_merge( $warnings, $pr['warnings'] );
-					$made    += $pr['post'] ? 1 : 0;
+		// Every adopted podcast gets WordPress posts and a podcast page: a post for each published episode (its show notes, or its description), then the page that lists them.
+		$ps       = PodPub_Posts::save_settings( $id, array( 'enabled' => 1, 'page' => 1 ) );
+		$warnings = array_merge( $warnings, $ps['errors'], $ps['warnings'] );
+		if ( ! $ps['errors'] ) {
+			$made  = 0;
+			$todo  = 0;
+			$begin = microtime( true );
+			$pw    = array();
+			foreach ( PodPub_Episodes::all( $id ) as $ep ) {
+				if ( microtime( true ) - $begin > 20 ) {
+					++$todo; // Out of time for this request.
+					continue;
 				}
-				$warnings   = array_merge( $warnings, PodPub_Posts::sync_page( $id, true ) );
-				$warnings[] = 'WordPress posts and the podcast page were turned on, and ' . $made . ' episode post' . ( 1 === $made ? '' : 's' ) . ' made, using the imported show notes.';
+				$pr    = PodPub_Posts::sync_episode( $id, $ep->ID );
+				$pw    = array_merge( $pw, $pr['warnings'] );
+				$made += $pr['post'] ? 1 : 0;
 			}
+			$warnings   = array_merge( $warnings, array_values( array_unique( $pw ) ), PodPub_Posts::sync_page( $id, true ) );
+			$warnings[] = 'A WordPress page for the podcast and ' . $made . ' episode post' . ( 1 === $made ? '' : 's' ) . ' were made.' . ( $todo ? ' The rest (' . $todo . ' episode' . ( 1 === $todo ? '' : 's' ) . ') ran out of time: open each episode and save it to make its post.' : '' );
 		}
 
 		$backup = '';

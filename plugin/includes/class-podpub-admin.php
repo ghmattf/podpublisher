@@ -1752,17 +1752,18 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			}
 		}
 		$hn = isset( $r['html'] ) ? $r['html'] : array( 'episodes' => 0, 'show' => false );
-		if ( $hn['episodes'] > 0 || $hn['show'] ) {
-			$what = array();
+		echo '<h4>WordPress page and posts</h4><p>A WordPress page for the podcast and a post for each published episode will be made. The post is the episode&rsquo;s show notes, or its description when it has none. You can change this on the WordPress posts tab of the podcast.</p>';
+		if ( $hn['show'] || $hn['episodes'] > 0 ) {
+			echo '<h4>Rich text in the descriptions</h4>';
 			if ( $hn['show'] ) {
-				$what[] = 'the podcast description';
+				echo '<p>The podcast description has HTML or rich text. A description is plain text, so the feed gets it without the formatting, and the formatted version is kept and shown on the podcast page.</p>';
 			}
 			if ( $hn['episodes'] > 0 ) {
-				$what[] = (int) $hn['episodes'] . ' episode description' . ( 1 === (int) $hn['episodes'] ? '' : 's' );
+				$n = (int) $hn['episodes'];
+				echo '<p>' . $n . ' episode description' . ( 1 === $n ? ' has' : 's have' ) . ' HTML or rich text (links, lists, bold). The feed&rsquo;s description is plain text, so the formatting will be stripped out of it. Do you want to keep it by importing it into the show notes? The show notes are the content of the episode&rsquo;s WordPress post.</p>';
+				echo '<fieldset style="margin:8px 0"><label><input type="radio" name="podpub_choice[html_notes]" value="yes" checked> Yes, import it into the show notes.</label><br>';
+				echo '<label><input type="radio" name="podpub_choice[html_notes]" value="no"> No, leave the formatting out (the descriptions stay plain text).</label></fieldset>';
 			}
-			echo '<h4>Rich text in the descriptions</h4><p>' . esc_html( ucfirst( implode( ' and ', $what ) ) ) . ' ' . ( 1 === count( $what ) && ! $hn['show'] && 1 === (int) $hn['episodes'] ? 'has' : 'have' ) . ' HTML or rich text (links, lists, bold). A description is plain text, so the formatting will be stripped out of it. Do you want to keep it by importing it into the show notes?</p>';
-			echo '<fieldset style="margin:8px 0"><label><input type="radio" name="podpub_choice[html_notes]" value="yes"> Yes, import it into the show notes. This also turns on WordPress posts and the podcast page: each published episode gets a post, and the show notes are the content of that post.</label><br>';
-			echo '<label><input type="radio" name="podpub_choice[html_notes]" value="no" checked> No, leave the formatting out (the descriptions stay plain text).</label></fieldset>';
 		}
 		echo '<input type="hidden" name="action" value="podpub_adopt_confirm"><input type="hidden" name="podpub_source" value="' . esc_attr( $source ) . '"><input type="hidden" name="podpub_hash" value="' . esc_attr( $r['hash'] ) . '">';
 		wp_nonce_field( 'podpub_adopt_confirm' );

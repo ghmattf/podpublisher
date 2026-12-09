@@ -78,7 +78,8 @@ $l  = PodPub_Adopt::load( "$UP/rich/rich.xml" );
 $p0 = PodPub_Adopt::plan( $l );
 check( 'plan: the report counts rich text in 1 episode and the show description, not chosen', ! is_wp_error( $p0 ) && $p0['report']['html'] === array( 'episodes' => 1, 'show' => true, 'chosen' => false ) );
 $e0 = $p0['final']['episodes'][0];
-check( 'plan: without the choice the description is plain and the show notes stay empty', 'Notes with a link and' === substr( $e0['data']['description'], 0, 21 ) && '' === $e0['data']['show_notes'] && '' === $p0['final']['details']['description_html'] );
+check( 'plan: without the choice the description is plain and the show notes stay empty', 'Notes with a link and' === substr( $e0['data']['description'], 0, 21 ) && '' === $e0['data']['show_notes'] );
+check( 'plan: the show description is plain in the feed, and its formatted version is kept for the page whatever the choice', 'About the show.' === $p0['final']['details']['description'] && false !== strpos( $p0['final']['details']['description_html'], '<a href="https://show.example/">the show</a>' ) );
 $p1 = PodPub_Adopt::plan( $l, array( 'html_notes' => 'yes' ) );
 $e1 = $p1['final']['episodes'][0];
 check( 'plan: with yes the cleaned HTML becomes the show notes (script removed), description still plain', false !== strpos( $e1['data']['show_notes'], '<a href="https://x.example/a">a link</a>' ) && false !== strpos( $e1['data']['show_notes'], '<li>a list</li>' ) && false === strpos( $e1['data']['show_notes'], 'script' ) && false === strpos( $e1['data']['description'], '<' ) );
@@ -88,7 +89,13 @@ check( 'plan: the choice is not part of the confirmation hash', $p0['report']['h
 // Commit with no.
 $r0 = PodPub_Adopt::commit( $l, $p0['report']['hash'], array() );
 $pid0 = $r0['id'];
-check( 'commit without the choice: no posts and no page are made', array() === array_filter( $GLOBALS['posts'], function ( $x ) { return in_array( $x->post_type, array( 'post', 'page' ), true ); } ) );
+$made0 = array_filter( $GLOBALS['posts'], function ( $x ) { return in_array( $x->post_type, array( 'post', 'page' ), true ); } );
+$posts0 = array_filter( $made0, function ( $x ) { return 'post' === $x->post_type; } );
+$page0  = array_filter( $made0, function ( $x ) { return 'page' === $x->post_type; } );
+check( 'commit without the choice: the page and a post for each published episode are still made', 2 === count( $posts0 ) && 1 === count( $page0 ) );
+$rich0 = array_values( array_filter( $posts0, function ( $x ) { return 'Rich one' === $x->post_title; } ) )[0]->post_content;
+check( 'commit without the choice: the post is the plain description (no show notes were imported)', false !== strpos( $rich0, 'Notes with a link and' ) && false === strpos( $rich0, '<a href' ) );
+check( 'commit without the choice: the page still shows the formatted show description', false !== strpos( array_values( $page0 )[0]->post_content, '<a href="https://show.example/">the show</a>' ) );
 PodPub_Feeds::delete( $pid0, false );
 
 // Commit with yes (a fresh copy of the feed).
@@ -109,7 +116,7 @@ check( 'commit with yes: the post content is the show notes, with the link and l
 check( 'commit with yes: a plain-description episode gets its description as the post content', false !== strpos( $GLOBALS['posts'][ $post_ids['Plain two'] ]->post_content, 'Just words.' ) );
 $page = $GLOBALS['posts'][ $ps['page_id'] ]->post_content;
 check( 'commit with yes: the podcast page shows the HTML description with its link', false !== strpos( $page, '<a href="https://show.example/">the show</a>' ) );
-check( 'commit with yes: the report tells the owner posts were turned on', (bool) array_filter( $r1['warnings'], function ( $w ) { return false !== strpos( $w, 'WordPress posts and the podcast page were turned on, and 2 episode posts' ); } ) );
+check( 'commit with yes: the report tells the owner posts were turned on', (bool) array_filter( $r1['warnings'], function ( $w ) { return false !== strpos( $w, 'A WordPress page for the podcast and 2 episode posts were made.' ); } ) );
 $dd = PodPub_Details::get( $pid );
 $san = PodPub_Details::sanitize( array_merge( $dd, array( 'description' => 'Changed words', 'explicit' => 'no', 'title' => 'Rich Show' ) ), $dd );
 check( 'editing the show description clears the stored HTML version', '' === $san['data']['description_html'] && 'Changed words' === $san['data']['description'] );

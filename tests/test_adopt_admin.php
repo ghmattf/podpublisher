@@ -3,6 +3,7 @@
 // Not a real WordPress: the few WordPress functions used are stood in for.
 define( 'ABSPATH', __DIR__ );
 define( 'PODPUB_VERSION', '0.12.0' );
+require __DIR__ . '/stub_posts.php';
 $tmp = sys_get_temp_dir() . '/podpub_ad_' . getmypid();
 $GLOBALS['opts']  = array();
 $GLOBALS['meta']  = array();
@@ -196,11 +197,11 @@ check( 'form: a keysend recipient is shown read-only, with only the split and Re
 
 // ---- 0.28.0: rich text in descriptions, the question and the show notes editor ----
 function wp_editor( $content, $id, $a = array() ) { $GLOBALS['editor'] = array( 'content' => $content, 'id' => $id, 'args' => $a ); echo '<div id="wp-' . $id . '-wrap">[editor]</div>'; }
-$rx = str_replace( '<description>', '<description><![CDATA[<p>Hello <a href="https://x.example/">there</a></p>]]></description><!--', file_get_contents( __DIR__ . '/fixtures/v4v_spotlight_sample.xml' ) );
-$rx = preg_replace( '#<description><!--(.*?)</description>#s', '<description><![CDATA[<p>Hello <a href="https://x.example/">there</a></p>]]></description>', file_get_contents( __DIR__ . '/fixtures/v4v_spotlight_sample.xml' ), 1 );
+$rx = preg_replace( '#<description>.*?</description>#s', '<description><![CDATA[<p>Hello <a href="https://x.example/">there</a></p>]]></description>', file_get_contents( __DIR__ . '/fixtures/v4v_spotlight_sample.xml' ), 1 );
 $rxp = put( "$tmp/uploads/rich.xml", $rx );
 $h = screen( $rxp );
-check( 'html question: the report asks whether to import rich text into the show notes, defaulting to no', false !== strpos( $h, 'Rich text in the descriptions' ) && false !== strpos( $h, 'name="podpub_choice[html_notes]" value="yes"' ) && false !== strpos( $h, 'value="no" checked' ) && false !== strpos( $h, 'turns on WordPress posts' ) );
+check( 'html question: the show description note and the episode question are shown, with yes chosen', false !== strpos( $h, 'Rich text in the descriptions' ) && false !== strpos( $h, 'kept and shown on the podcast page' ) && false !== strpos( $h, 'name="podpub_choice[html_notes]" value="yes" checked' ) );
+check( 'report: says a page and posts will be made', false !== strpos( $h, 'A WordPress page for the podcast and a post for each published episode will be made' ) );
 $h = screen( $cxp );
 $GLOBALS['editor'] = null;
 $_GET['episode'] = 'new';
