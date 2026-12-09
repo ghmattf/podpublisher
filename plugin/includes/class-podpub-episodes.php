@@ -991,10 +991,27 @@ class PodPub_Episodes {
 	 * @param string $existing_dir Name of a folder already in the podcast's folder to use instead of making a new one.
 	 * @return int|WP_Error Episode record id.
 	 */
-	public static function import_record( $podcast_id, $title, $data, $existing_dir = '' ) {
-		$ep_dir = '' !== $existing_dir && $existing_dir === PodPub_Storage::slug( $existing_dir, '' ) && is_dir( PodPub_Feeds::root_path( $podcast_id ) . '/' . $existing_dir )
+	public static function import_record( $podcast_id, $title, $data, $existing_dir = '', $stage = false, &$taken = array() ) {
+		if ( $stage ) {
+			// Only the folder name is chosen (it is made when the podcast is created).
+			if ( '' !== $existing_dir && $existing_dir === PodPub_Storage::slug( $existing_dir, '' ) && is_dir( PodPub_Feeds::root_path( $podcast_id ) . '/' . $existing_dir ) ) {
+				$ep_dir = $existing_dir;
+			} else {
+				$parent = PodPub_Feeds::root_path( $podcast_id );
+				$ep_dir = PodPub_Storage::unique_name( $parent, $title, 'episode' );
+				$base   = $ep_dir;
+				$n      = 2;
+				while ( isset( $taken[ $ep_dir ] ) ) {
+					$suffix = '_' . $n++;
+					$ep_dir = substr( $base, 0, PodPub_Storage::MAX_NAME - strlen( $suffix ) ) . $suffix;
+				}
+			}
+			$taken[ $ep_dir ] = true;
+		} else {
+			$ep_dir = '' !== $existing_dir && $existing_dir === PodPub_Storage::slug( $existing_dir, '' ) && is_dir( PodPub_Feeds::root_path( $podcast_id ) . '/' . $existing_dir )
 			? $existing_dir
 			: PodPub_Storage::create_episode_dir( PodPub_Feeds::dir_name( $podcast_id ), $title, PodPub_Feeds::has_custom_root( $podcast_id ) ? PodPub_Feeds::root_path( $podcast_id ) : '' );
+		}
 		if ( is_wp_error( $ep_dir ) ) {
 			return $ep_dir;
 		}

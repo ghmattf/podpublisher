@@ -31,6 +31,7 @@ class PodPub_Admin {
 		add_action( 'admin_post_podpub_notify_index', array( __CLASS__, 'handle_notify_index' ) );
 		add_action( 'admin_post_podpub_write_feed_anyway', array( __CLASS__, 'handle_write_feed_anyway' ) );
 		add_action( 'admin_post_podpub_adopt_confirm', array( __CLASS__, 'handle_adopt_confirm' ) );
+		add_action( 'admin_post_podpub_create_podcast', array( __CLASS__, 'handle_create_podcast' ) );
 		add_action( 'wp_ajax_podpub_chunk', array( __CLASS__, 'handle_chunk' ) );
 		add_action( 'wp_ajax_podpub_geo_search', array( __CLASS__, 'handle_geo_search' ) );
 	}
@@ -129,6 +130,55 @@ class PodPub_Admin {
 		);
 	}
 
+	/**
+	 * A podcast that is still being set up cannot have its episodes or feed changed: stop the request.
+	 */
+	private static function block_pending() {
+		$id = isset( $_POST['podpub_id'] ) ? (int) $_POST['podpub_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification
+		if ( $id && PodPub_Feeds::is_pending( $id ) ) {
+			set_transient( 'podpub_notice_' . get_current_user_id(), array( 'errors' => array( 'This podcast has not been created yet, so its episodes and feed cannot be changed. Finish the set-up steps and press Create podcast first.' ) ), 120 );
+			wp_safe_redirect( self::feed_page_url( $id, array( 'step' => 'feed' ) ) );
+			exit;
+		}
+	}
+
+	/** After saving a set-up step: on to the next one (or stay when there were errors). */
+	private static function wizard_redirect( $id, $step, $result ) {
+		if ( empty( $result['errors'] ) ) {
+			PodPub_Feeds::visit( $id, $step );
+			$i = array_search( $step, PodPub_Feeds::STEPS, true );
+			$step = PodPub_Feeds::STEPS[ min( $i + 1, count( PodPub_Feeds::STEPS ) - 1 ) ];
+		}
+		wp_safe_redirect( self::feed_page_url( $id, array( 'step' => $step ) ) );
+		exit;
+	}
+
+	/**
+	 * Create podcast: write everything for a podcast that was set up step by step.
+	 */
+	public static function handle_create_podcast() {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( esc_html__( 'You do not have permission to do that.', 'podpublisher' ), 403 );
+		}
+		check_admin_referer( 'podpub_create_podcast' );
+		$id  = isset( $_POST['podpub_id'] ) ? (int) $_POST['podpub_id'] : 0;
+		$key = 'podpub_notice_' . get_current_user_id();
+		if ( ! PodPub_Feeds::is_pending( $id ) ) {
+			wp_safe_redirect( self::feed_page_url( $id ) );
+			exit;
+		}
+		$res = PodPub_Adopt::finalize( $id );
+		if ( is_wp_error( $res ) ) {
+			set_transient( $key, array( 'errors' => array( $res->get_error_message() ) ), 120 );
+			wp_safe_redirect( self::feed_page_url( $id, array( 'step' => 'feed' ) ) );
+			exit;
+		}
+		$res['episodes'] = count( PodPub_Episodes::all( $id ) );
+		set_transient( $key, array( 'adopted' => $res ), 120 );
+		wp_safe_redirect( self::feed_page_url( $id ) );
+		exit;
+	}
+
 	private static function list_url( $args = array() ) {
 		return add_query_arg( array_merge( array( 'page' => self::SLUG ), $args ), admin_url( 'admin.php' ) );
 	}
@@ -189,13 +239,20 @@ class PodPub_Admin {
 		}
 		$used   = array();
 		$file   = self::staged_upload( $input, 'image', $file, $used );
-		$draft  = ! empty( $_POST['podpub_as_draft'] );
+		$wiz    = PodPub_Feeds::is_pending( $id );
+		$draft  = $wiz || ! empty( $_POST['podpub_as_draft'] );
+		if ( $wiz ) {
+			$file = null; // The show art is fetched when the podcast is created.
+		}
 		$result = PodPub_Feeds::save_details( $id, $input, $file, ! $draft );
 		self::page_after_save( $id, $result, $draft );
 		if ( ! $result['errors'] ) {
 			array_map( array( 'PodPub_Chunks', 'discard' ), $used );
 		}
-		set_transient( 'podpub_notice_' . get_current_user_id(), $result, 120 );
+		set_transient( 'podpub_notice_' . get_current_user_id(), $wiz ? array_merge( $result, array( 'wizard' => true ) ) : $result, 120 );
+		if ( $wiz ) {
+			self::wizard_redirect( $id, 'details', $result );
+		}
 		wp_safe_redirect( self::feed_page_url( $id, array( 'tab' => 'details' ) ) );
 		exit;
 	}
@@ -232,6 +289,7 @@ class PodPub_Admin {
 			wp_die( esc_html__( 'You do not have permission to do that.', 'podpublisher' ), 403 );
 		}
 		check_admin_referer( 'podpub_save_episode' );
+		self::block_pending();
 		$pid   = isset( $_POST['podpub_id'] ) ? (int) $_POST['podpub_id'] : 0;
 		$eid   = isset( $_POST['podpub_episode_id'] ) ? (int) $_POST['podpub_episode_id'] : 0;
 		$input = isset( $_POST['podpub_ep'] ) && is_array( $_POST['podpub_ep'] ) ? wp_unslash( $_POST['podpub_ep'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
@@ -289,6 +347,7 @@ class PodPub_Admin {
 			wp_die( esc_html__( 'You do not have permission to do that.', 'podpublisher' ), 403 );
 		}
 		check_admin_referer( 'podpub_save_live' );
+		self::block_pending();
 		$id     = isset( $_POST['podpub_id'] ) ? (int) $_POST['podpub_id'] : 0;
 		$input  = isset( $_POST['podpub_p20'] ) && is_array( $_POST['podpub_p20'] ) ? wp_unslash( $_POST['podpub_p20'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 		$draft  = ! empty( $_POST['podpub_as_draft'] );
@@ -316,6 +375,11 @@ class PodPub_Admin {
 		$result = PodPub_Posts::save_settings( $id, $input );
 		$result['form']  = 'posts';
 		$result['posts_saved'] = ! $result['errors'];
+		if ( PodPub_Feeds::is_pending( $id ) ) {
+			$result['wizard'] = true;
+			set_transient( 'podpub_notice_' . get_current_user_id(), $result, 120 );
+			self::wizard_redirect( $id, 'posts', $result );
+		}
 		set_transient( 'podpub_notice_' . get_current_user_id(), $result, 120 );
 		wp_safe_redirect( self::feed_page_url( $id, array( 'tab' => 'posts' ) ) );
 		exit;
@@ -329,6 +393,7 @@ class PodPub_Admin {
 			wp_die( esc_html__( 'You do not have permission to do that.', 'podpublisher' ), 403 );
 		}
 		check_admin_referer( 'podpub_delete_episode' );
+		self::block_pending();
 		$pid    = isset( $_POST['podpub_id'] ) ? (int) $_POST['podpub_id'] : 0;
 		$eid    = isset( $_POST['podpub_episode_id'] ) ? (int) $_POST['podpub_episode_id'] : 0;
 		$result = PodPub_Episodes::delete( $pid, $eid, ! empty( $_POST['podpub_delete_post'] ) );
@@ -405,12 +470,19 @@ class PodPub_Admin {
 		check_admin_referer( 'podpub_save_p20' );
 		$id    = isset( $_POST['podpub_id'] ) ? (int) $_POST['podpub_id'] : 0;
 		$input = isset( $_POST['podpub_p20'] ) && is_array( $_POST['podpub_p20'] ) ? wp_unslash( $_POST['podpub_p20'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
-		$draft           = ! empty( $_POST['podpub_as_draft'] );
+		$wiz             = PodPub_Feeds::is_pending( $id );
+		$draft           = $wiz || ! empty( $_POST['podpub_as_draft'] );
 		$result          = PodPub_Feeds::save_p20( $id, $input, ! $draft );
 		self::page_after_save( $id, $result, $draft );
 		$result['form']  = 'p20';
 		$result['input'] = $result['errors'] ? $input : null;
+		if ( $wiz ) {
+			$result['wizard'] = true;
+		}
 		set_transient( 'podpub_notice_' . get_current_user_id(), $result, 120 );
+		if ( $wiz ) {
+			self::wizard_redirect( $id, 'p20', $result );
+		}
 		wp_safe_redirect( self::feed_page_url( $id, array( 'tab' => 'p20' ) ) );
 		exit;
 	}
@@ -1241,8 +1313,23 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 	 *
 	 * @param int $id Podcast record id.
 	 */
-	private static function render_episode_list( $id ) {
+	private static function render_episode_list( $id, $readonly = false ) {
 		$eps = PodPub_Episodes::all( $id );
+		if ( $readonly ) {
+			if ( ! $eps ) {
+				echo '<div class="podpub-empty">The feed has no episodes.</div>';
+				return;
+			}
+			echo '<table class="wp-list-table widefat fixed striped podpub-table"><thead><tr><th>Episode</th><th style="width:12em">Date</th><th style="width:11em">Status</th></tr></thead><tbody>';
+			foreach ( $eps as $e ) {
+				$d    = PodPub_Episodes::details( $e->ID );
+				$stat = 'published' !== $d['status'] ? self::pill( 'Draft', 'draft' ) : ( PodPub_Episodes::has_audio( $d ) ? self::pill( 'Published', 'ok' ) : self::pill( 'Published (no audio)', 'warn' ) );
+				$num  = $d['episode'] ? ( $d['season'] ? 'S' . (int) $d['season'] . ' ' : '' ) . 'E' . (int) $d['episode'] . ' &middot; ' : '';
+				echo '<tr><td>' . $num . '<strong><a href="' . esc_url( self::feed_page_url( $id, array( 'episode' => (int) $e->ID ) ) ) . '">' . esc_html( $e->post_title ) . '</a></strong></td><td>' . esc_html( PodPub_Episodes::format_date( $d['published'] ) ) . '</td><td>' . $stat . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			}
+			echo '</tbody></table>';
+			return;
+		}
 		echo '<div class="podpub-actions"><a href="' . esc_url( self::feed_page_url( $id, array( 'episode' => 'new' ) ) ) . '" class="button button-primary">Add episode</a>';
 		if ( $eps ) {
 			echo ' <a href="' . esc_url( self::feed_page_url( $id, array( 'episode' => 'new', 'copy' => 1 ) ) ) . '" class="button">Add episode, copying details from the latest</a>';
@@ -1607,7 +1694,69 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			echo '<p><a href="' . esc_url( $page ) . '" target="_blank" rel="noopener">View the page</a></p>';
 		}
 		echo '</td></tr></table>';
-		self::render_savebar( 'Save WordPress post settings', 'Does not change the feed file.' );
+		if ( PodPub_Feeds::is_pending( $id ) ) {
+			self::render_savebar( 'Save and continue', 'The page and posts are made when you press Create podcast.' );
+		} else {
+			self::render_savebar( 'Save WordPress post settings', 'Does not change the feed file.' );
+		}
+		echo '</form>';
+	}
+
+	/**
+	 * The set-up steps of a podcast that has not been created yet: Details, Podcasting 2.0, WordPress
+	 * posts, Review episodes, Feed and files. A step opens once the one before it was done.
+	 *
+	 * @param int   $id   Podcast record id.
+	 * @param array $tabs The panels, keyed details, p20, posts, episodes, feed.
+	 */
+	private static function render_steps( $id, $tabs ) {
+		$names = array( 'details' => 'Details', 'p20' => 'Podcasting 2.0', 'posts' => 'WordPress posts', 'episodes' => 'Review episodes', 'feed' => 'Feed and files' );
+		$want  = isset( $_GET['step'] ) ? sanitize_key( wp_unslash( $_GET['step'] ) ) : ( isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification
+		$cur   = PodPub_Feeds::pending_raw( $id )['step'];
+		if ( isset( $names[ $want ] ) && PodPub_Feeds::step_open( $id, $want ) ) {
+			$cur = $want;
+		}
+		if ( ! PodPub_Feeds::step_open( $id, $cur ) ) {
+			$cur = 'details';
+		}
+		$pos = array_search( $cur, PodPub_Feeds::STEPS, true );
+		echo '<nav class="nav-tab-wrapper" aria-label="Set-up steps">';
+		foreach ( PodPub_Feeds::STEPS as $i => $k ) {
+			$label = ( $i + 1 ) . '. ' . $names[ $k ];
+			if ( PodPub_Feeds::step_open( $id, $k ) ) {
+				echo '<a class="nav-tab' . ( $k === $cur ? ' nav-tab-active' : '' ) . '"' . ( $k === $cur ? ' aria-current="step"' : '' ) . ' href="' . esc_url( self::feed_page_url( $id, array( 'step' => $k ) ) ) . '">' . esc_html( $label ) . '</a>';
+			} else {
+				echo '<span class="nav-tab" style="opacity:.5;cursor:default" aria-disabled="true">' . esc_html( $label ) . '</span>';
+			}
+		}
+		echo '</nav><section class="podpub-panel">' . $tabs[ $cur ]['html']; // phpcs:ignore WordPress.Security.EscapeOutput
+		if ( 'episodes' === $cur ) {
+			PodPub_Feeds::visit( $id, 'episodes' );
+			echo '<p><a class="button button-primary" href="' . esc_url( self::feed_page_url( $id, array( 'step' => 'feed' ) ) ) . '">Continue</a></p>';
+		}
+		if ( $pos > 0 ) {
+			echo '<p><a href="' . esc_url( self::feed_page_url( $id, array( 'step' => PodPub_Feeds::STEPS[ $pos - 1 ] ) ) ) . '">&larr; Back</a></p>';
+		}
+		echo '</section>';
+	}
+
+	/** The last step: the Create podcast button, in place of the Delete podcast section. */
+	private static function render_create_podcast( $id ) {
+		$t   = PodPub_Feeds::feed_target( $id );
+		$msg = 'Create this podcast now?' . "\n\n";
+		$msg .= PodPub_Feeds::pending_raw( $id )['in_place']
+			? 'This will REWRITE the feed file in place (' . $t['file'] . '). A backup of the old file is made first, next to it as .bak.' . "\n\n"
+			: 'This will write the feed file ' . $t['file'] . '.' . "\n\n";
+		$msg .= 'The folders and pictures are made, and the WordPress page and posts are created as you set them.';
+		echo '<h2>Create podcast</h2>';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" onsubmit="return confirm(' . esc_attr( wp_json_encode( $msg ) ) . ');">';
+		echo '<input type="hidden" name="action" value="podpub_create_podcast"><input type="hidden" name="podpub_id" value="' . (int) $id . '">';
+		wp_nonce_field( 'podpub_create_podcast' );
+		echo '<p>Until now nothing has been written. Pressing this makes the podcast folders and pictures, creates the WordPress page and episode posts you chose, and writes the feed.</p>';
+		if ( PodPub_Feeds::pending_raw( $id )['in_place'] ) {
+			echo '<div class="notice notice-warning inline"><p><strong>This rewrites the existing feed file in place</strong> (<code>' . esc_html( $t['file'] ) . '</code>). A backup of the old file is made first, next to it as <code>.bak</code>. If the backup cannot be made, the feed is not touched.</p></div>';
+		}
+		submit_button( 'Create podcast', 'primary', 'submit', false );
 		echo '</form>';
 	}
 
@@ -1647,7 +1796,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			if ( '' !== $d['image'] && '' !== $base ) {
 				echo '<img src="' . esc_url( $base . '/' . $d['image'] ) . '" alt="">';
 			}
-			echo '</span><span><strong>' . esc_html( $feed->post_title ) . '</strong><span class="podpub-meta">' . (int) $n . ( 1 === $n ? ' episode' : ' episodes' ) . '</span></span></a>';
+			echo '</span><span><strong>' . esc_html( $feed->post_title ) . '</strong><span class="podpub-meta">' . (int) $n . ( 1 === $n ? ' episode' : ' episodes' ) . ( PodPub_Feeds::is_pending( $feed->ID ) ? ' &middot; <em>Not created yet: continue set-up</em>' : '' ) . '</span></span></a>';
 		}
 		echo '</div>';
 	}
@@ -1784,6 +1933,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			wp_die( esc_html__( 'You do not have permission to do that.', 'podpublisher' ), 403 );
 		}
 		check_admin_referer( 'podpub_notify_index' );
+		self::block_pending();
 		$pid    = isset( $_POST['podpub_id'] ) ? (int) $_POST['podpub_id'] : 0;
 		$result = array( 'errors' => array(), 'warnings' => array(), 'written' => false, 'index' => '' );
 		if ( ! PodPub_Feeds::get( $pid ) ) {
@@ -1809,6 +1959,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			wp_die( esc_html__( 'You do not have permission to do that.', 'podpublisher' ), 403 );
 		}
 		check_admin_referer( 'podpub_write_feed_anyway' );
+		self::block_pending();
 		$pid    = isset( $_POST['podpub_id'] ) ? (int) $_POST['podpub_id'] : 0;
 		$result = array( 'errors' => array(), 'warnings' => array(), 'written' => false );
 		if ( ! PodPub_Feeds::get( $pid ) ) {
@@ -1853,14 +2004,14 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 				}
 			}
 		}
-		$result  = is_wp_error( $loaded ) ? $loaded : PodPub_Adopt::commit( $loaded, $hash, $choices );
+		$result  = is_wp_error( $loaded ) ? $loaded : PodPub_Adopt::stage( $loaded, $hash, $choices );
 		if ( is_wp_error( $result ) ) {
 			set_transient( $key, array( 'adopt_error' => $result->get_error_message() ), 120 );
 			wp_safe_redirect( self::list_url( array( 'action' => 'import' ) ) );
 			exit;
 		}
-		set_transient( $key, array( 'adopted' => $result ), 120 );
-		wp_safe_redirect( self::feed_page_url( $result['id'] ) );
+		set_transient( $key, array( 'staged' => $result ), 120 );
+		wp_safe_redirect( self::feed_page_url( $result['id'], array( 'step' => 'details' ) ) );
 		exit;
 	}
 
@@ -1880,7 +2031,14 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			echo '<h1>Podcast not found</h1><p><a href="' . esc_url( self::list_url() ) . '">Back to all podcasts</a></p></div>';
 			return;
 		}
+		$wiz = PodPub_Feeds::is_pending( $id );
 		echo '<h1>' . esc_html( $feed->post_title ) . '</h1>';
+		if ( $wiz ) {
+			echo '<p class="description" style="font-size:14px">Setting up this podcast. Nothing has been written to the server or to WordPress yet. ';
+			echo '<form method="post" style="display:inline" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" onsubmit="return confirm(\'Discard this set-up? Nothing has been written, so nothing on your server is touched.\');"><input type="hidden" name="action" value="podpub_delete_podcast"><input type="hidden" name="podpub_id" value="' . (int) $id . '">';
+			wp_nonce_field( 'podpub_delete_podcast' );
+			echo '<button type="submit" class="button-link">Discard this set-up</button></form></p>';
+		}
 
 		$key    = 'podpub_notice_' . get_current_user_id();
 		$notice = get_transient( $key );
@@ -1901,9 +2059,17 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 					echo '<li>' . esc_html( $m ) . '</li>';
 				}
 				echo '</ul></div>';
+			} elseif ( ! empty( $notice['staged'] ) ) {
+				$a = $notice['staged'];
+				echo '<div class="notice notice-success"><p>Feed read: ' . (int) $a['episodes'] . ' episodes ready. <strong>Nothing has been written yet.</strong> Go through the steps below and check each one; the feed, the pictures and the WordPress page and posts are made only when you press Create podcast on the last step.</p></div>';
+				foreach ( ! empty( $a['warnings'] ) ? $a['warnings'] : array() as $m ) {
+					echo '<div class="notice notice-warning"><p>' . esc_html( $m ) . '</p></div>';
+				}
+			} elseif ( ! empty( $notice['wizard'] ) && empty( $notice['errors'] ) ) {
+				echo '<div class="notice notice-success"><p>Kept for the set-up. Nothing has been written yet.</p></div>';
 			} elseif ( ! empty( $notice['adopted'] ) ) {
 				$a = $notice['adopted'];
-				echo '<div class="notice notice-success"><p>Feed adopted: ' . (int) $a['episodes'] . ' episodes imported.' . ( ! empty( $a['written'] ) ? ' The feed file was written.' : '' ) . ( ! empty( $a['backup'] ) ? ' Backup of the old file: ' . esc_html( $a['backup'] ) : '' ) . '</p></div>';
+				echo '<div class="notice notice-success"><p>Podcast created: ' . (int) $a['episodes'] . ' episodes. The feed file was written.' . ( ! empty( $a['backup'] ) ? ' Backup of the old file: ' . esc_html( $a['backup'] ) : '' ) . '</p></div>';
 				foreach ( ! empty( $a['warnings'] ) ? $a['warnings'] : array() as $m ) {
 					echo '<div class="notice notice-warning"><p>' . esc_html( $m ) . '</p></div>';
 				}
@@ -1918,6 +2084,9 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		}
 
 		$st = PodPub_FeedXml::status( $id );
+		if ( $wiz ) {
+			$st = array( 'state' => 'wizard', 'message' => '' );
+		}
 		if ( 'held' === $st['state'] ) {
 			echo '<div class="notice notice-warning"><p><strong>Check before saving.</strong> ' . esc_html( $st['message'] ) . '</p>';
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="podpub_write_feed_anyway"><input type="hidden" name="podpub_id" value="' . (int) $id . '">';
@@ -1943,9 +2112,20 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			$which = '';
 		}
 		if ( '' !== $which && ( 'new' === $which || ctype_digit( $which ) ) ) {
-			self::render_episode( $id, $feed, $which, is_array( $notice ) ? $notice : null );
-			echo '</div>';
-			return;
+			if ( $wiz ) {
+				if ( 'new' === $which ) {
+					$which = '';
+				} else {
+					echo '<div class="notice notice-info"><p>View only. Episodes can be edited after you press Create podcast.</p></div><fieldset disabled style="border:0;margin:0;padding:0">';
+					self::render_episode( $id, $feed, $which, null );
+					echo '</fieldset></div>';
+					return;
+				}
+			} else {
+				self::render_episode( $id, $feed, $which, is_array( $notice ) ? $notice : null );
+				echo '</div>';
+				return;
+			}
 		}
 
 		$dir  = PodPub_Feeds::dir_name( $id );
@@ -1965,6 +2145,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			'unwritten' => array( 'Feed not written yet', 'warn' ),
 			'held'      => array( 'Needs your attention', 'bad' ),
 			'none'      => array( 'Fill in the details to create the feed', 'draft' ),
+			'wizard'    => array( 'Not created yet', 'warn' ),
 		);
 		$pill = $pills[ isset( $pills[ $st['state'] ] ) ? $st['state'] : 'none' ];
 		echo '<div class="podpub-hero">';
@@ -1972,7 +2153,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			echo '<div class="podpub-hero-art"><img src="' . esc_url( $base . '/' . $d['image'] ) . '" alt=""></div>';
 		}
 		echo '<div class="podpub-hero-main">' . self::pill( $pill[0], $pill[1] ); // phpcs:ignore WordPress.Security.EscapeOutput
-		if ( '' !== $dir && '' !== $base ) {
+		if ( ! $wiz && '' !== $dir && '' !== $base ) {
 			echo '<div class="podpub-feedline"><code>' . esc_html( $tgt['url'] ) . '</code>';
 			if ( is_file( $tgt['file'] ) ) {
 				echo ' <a class="button button-small" href="' . esc_url( $tgt['url'] ) . '" target="_blank" rel="noopener">Open feed</a>';
@@ -1990,8 +2171,12 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		// Episodes (not offered until the podcast has been saved).
 		ob_start();
 		$live_in = is_array( $notice ) && isset( $notice['form'] ) && 'live' === $notice['form'] && ! empty( $notice['input'] ) ? $notice['input'] : null;
-		self::render_live_form( $id, $d, $live_in );
-		self::render_episode_list( $id );
+		if ( $wiz ) {
+			echo '<p class="description" style="margin-top:14px">Check the episodes that were read from the feed. You can open each one to look at it, but nothing here can be changed until the podcast has been created; after that, edit them as usual.</p>';
+		} else {
+			self::render_live_form( $id, $d, $live_in );
+		}
+		self::render_episode_list( $id, $wiz );
 		$ep_html = ob_get_clean();
 		if ( 'none' !== $st['state'] ) {
 			$tabs['episodes'] = array( 'label' => 'Episodes' . ( $eps ? ' (' . count( $eps ) . ')' : '' ), 'html' => $ep_html );
@@ -2033,11 +2218,20 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		if ( '' !== $d['image'] && '' !== $base ) {
 			echo '<p><img src="' . esc_url( $base . '/' . $d['image'] ) . '" alt="" style="max-width:150px;height:auto"></p>';
 		}
-		self::render_chunk_input( 'image', 'podpub_image', 'podpub[image_staged]', 'image/jpeg,image/png,image/gif', '', 'pp_img' );
-		echo '<p class="description">JPEG, PNG or GIF, square, between 1400 x 1400 and 3000 x 3000 pixels, up to 10 MB. Saved in the podcast folder as cover.jpg, cover.png or cover.gif; smaller copies (300, 600, 1000 and 1500 pixels wide) are made automatically for apps to use (not for a GIF). Some directories (such as Apple Podcasts and Spotify) only take JPEG or PNG.</p></td></tr>';
+		if ( $wiz ) {
+			$art = (string) PodPub_Feeds::pending_raw( $id )['image_url'];
+			echo '<p class="description">' . ( '' !== $art ? 'The show art will be fetched from <code>' . esc_html( $art ) . '</code> and saved in the podcast folder when you press Create podcast. You can replace it after that.' : 'No show art was found in the feed. You can add it after the podcast has been created.' ) . '</p></td></tr>';
+		} else {
+			self::render_chunk_input( 'image', 'podpub_image', 'podpub[image_staged]', 'image/jpeg,image/png,image/gif', '', 'pp_img' );
+			echo '<p class="description">JPEG, PNG or GIF, square, between 1400 x 1400 and 3000 x 3000 pixels, up to 10 MB. Saved in the podcast folder as cover.jpg, cover.png or cover.gif; smaller copies (300, 600, 1000 and 1500 pixels wide) are made automatically for apps to use (not for a GIF). Some directories (such as Apple Podcasts and Spotify) only take JPEG or PNG.</p></td></tr>';
+		}
 		echo '</table>';
-		self::render_page_prompt( $id, 'details' );
-		self::render_savebar( 'Save and write feed', 'Saves the details and writes the feed file (the old file is kept as a backup). Save as draft stores them without writing the feed.', true );
+		if ( $wiz ) {
+			self::render_savebar( 'Save and continue', 'Keeps these details for the set-up. Nothing is written yet.' );
+		} else {
+			self::render_page_prompt( $id, 'details' );
+			self::render_savebar( 'Save and write feed', 'Saves the details and writes the feed file (the old file is kept as a backup). Save as draft stores them without writing the feed.', true );
+		}
 		echo '</form>';
 		$tabs['details'] = array( 'label' => 'Details', 'html' => ob_get_clean() );
 
@@ -2049,8 +2243,12 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '<input type="hidden" name="action" value="podpub_save_p20"><input type="hidden" name="podpub_id" value="' . (int) $id . '">';
 		wp_nonce_field( 'podpub_save_p20' );
 		self::render_p20_fields( 'podpub_p20', $d, $p20_in, false );
-		self::render_page_prompt( $id, 'p20' );
-		self::render_savebar( 'Save and write feed', 'Saves these settings and writes the feed file. Save as draft stores them without writing the feed.', true );
+		if ( $wiz ) {
+			self::render_savebar( 'Save and continue', 'Keeps these settings for the set-up. Nothing is written yet.' );
+		} else {
+			self::render_page_prompt( $id, 'p20' );
+			self::render_savebar( 'Save and write feed', 'Saves these settings and writes the feed file. Save as draft stores them without writing the feed.', true );
+		}
 		echo '</form>';
 		$tabs['p20'] = array( 'label' => 'Podcasting 2.0', 'html' => ob_get_clean() );
 
@@ -2065,14 +2263,18 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		if ( '' !== $dir ) {
 			echo '<tr><th scope="row">Files folder</th><td><code>' . esc_html( PodPub_Feeds::root_path( $id ) ) . '</code>' . ( PodPub_Feeds::has_custom_root( $id ) ? ' (the folder the feed was adopted from; PodPublisher never deletes it)' : '' ) . '</td></tr>';
 			if ( '' !== $base ) {
-				echo '<tr><th scope="row">Feed address</th><td><code>' . esc_html( $tgt['url'] ) . '</code>' . ( is_file( $tgt['file'] ) ? ' <a href="' . esc_url( $tgt['url'] ) . '" target="_blank" rel="noopener">Open feed</a>' : ' (not written yet: use Save and write feed)' ) . '</td></tr>';
+				echo '<tr><th scope="row">Feed address</th><td><code>' . esc_html( $tgt['url'] ) . '</code>' . ( is_file( $tgt['file'] ) && ! $wiz ? ' <a href="' . esc_url( $tgt['url'] ) . '" target="_blank" rel="noopener">Open feed</a>' : ( $wiz ? ' (written when you press Create podcast)' : ' (not written yet: use Save and write feed)' ) ) . '</td></tr>';
 			}
 			echo '<tr><th scope="row">Feed file</th><td><code>' . esc_html( $tgt['file'] ) . '</code><p class="description">Each Save and write feed keeps the three most recent older copies next to it as <code>.bak</code> (newest), <code>.bak2</code> and <code>.bak3</code>.</p></td></tr>';
 		}
 		echo '</table>';
-		echo '<div class="podpub-danger">';
-		self::render_delete_podcast( $id, $feed );
-		echo '</div>';
+		if ( $wiz ) {
+			self::render_create_podcast( $id );
+		} else {
+			echo '<div class="podpub-danger">';
+			self::render_delete_podcast( $id, $feed );
+			echo '</div>';
+		}
 		$tabs['feed'] = array( 'label' => 'Feed and files', 'html' => ob_get_clean() );
 
 		if ( is_array( $notice ) && isset( $notice['form'] ) && 'live' === $notice['form'] ) {
@@ -2088,7 +2290,11 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		} else {
 			$default = isset( $tabs['episodes'] ) && '' !== trim( $d['description'] ) ? 'episodes' : 'details';
 		}
-		self::render_tabs( $tabs, $default );
+		if ( $wiz ) {
+			self::render_steps( $id, $tabs );
+		} else {
+			self::render_tabs( $tabs, $default );
+		}
 		echo '<p style="margin-top:16px"><a href="' . esc_url( self::list_url() ) . '">&larr; All podcasts</a></p></div>';
 	}
 

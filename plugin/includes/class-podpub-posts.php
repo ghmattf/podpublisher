@@ -162,7 +162,7 @@ class PodPub_Posts {
 		$out = array( 'post' => 0, 'created' => false, 'warnings' => array() );
 		$s   = self::settings( $podcast_id );
 		$ep  = PodPub_Episodes::get( $episode_id, $podcast_id );
-		if ( ! $s['enabled'] || ! $ep ) {
+		if ( PodPub_Feeds::is_pending( $podcast_id ) || ! $s['enabled'] || ! $ep ) { // Nothing is made while a podcast is still being set up.
 			return $out;
 		}
 		$d = PodPub_Episodes::details( $episode_id );
@@ -279,7 +279,7 @@ class PodPub_Posts {
 	 */
 	public static function sync_page( $podcast_id, $create = false ) {
 		$s = self::settings( $podcast_id );
-		if ( ! $s['page'] ) {
+		if ( ! $s['page'] || PodPub_Feeds::is_pending( $podcast_id ) ) {
 			return array();
 		}
 		$exists = self::page_exists( $s['page_id'] );

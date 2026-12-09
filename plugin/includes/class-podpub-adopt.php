@@ -1364,6 +1364,30 @@ class PodPub_Adopt {
 	 * @return array|WP_Error { id: int, episodes: int, warnings: string[], backup: string, written: bool }
 	 */
 	public static function commit( $loaded, $expected_hash, $choices = array() ) {
+		$st = self::stage( $loaded, $expected_hash, $choices );
+		if ( is_wp_error( $st ) ) {
+			return $st;
+		}
+		$done = self::finalize( $st['id'] );
+		if ( is_wp_error( $done ) ) {
+			return $done;
+		}
+		$done['warnings'] = array_merge( $st['warnings'], $done['warnings'] );
+		$done['episodes'] = $st['episodes'];
+		return $done;
+	}
+
+	/**
+	 * Confirm an adopt: store the podcast and its episodes as records and mark the podcast as still
+	 * being set up. Nothing is written to the disk or to WordPress pages and posts: no folder, no
+	 * picture, no feed, no backup. finalize() does those when the owner presses Create podcast.
+	 *
+	 * @param array  $loaded        From load().
+	 * @param string $expected_hash From plan().
+	 * @param array  $choices       The owner's choices.
+	 * @return array|WP_Error { id, episodes, warnings }
+	 */
+	public static function stage( $loaded, $expected_hash, $choices = array() ) {
 		$plan = self::plan( $loaded, $choices );
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
@@ -1373,27 +1397,17 @@ class PodPub_Adopt {
 		}
 		$f        = $plan['final'];
 		$warnings = array();
-		$id       = PodPub_Feeds::create( $f['title'] );
+		$id       = PodPub_Feeds::create( $f['title'], true );
 		if ( is_wp_error( $id ) ) {
 			return $id;
 		}
-		$folder = PodPub_Feeds::root_path( $id );
-		$tg     = $f['target'];
-		$art    = 'cover';
+		$tg  = $f['target'];
+		$art = 'cover';
 		if ( $tg['in_place'] ) {
-			// The feed's own folder (or a subfolder of it) is the podcast's folder. The empty folder made in the Podcast folder is not needed.
-			$spare = $folder;
-			$root  = $tg['root'];
-			$rurl  = $tg['root_url'];
+			$root = $tg['root'];
+			$rurl = $tg['root_url'];
 			if ( $tg['subfolder'] ) {
-				$sub = PodPub_Storage::unique_name( $root, $f['title'], 'podcast' );
-				if ( ! PodPub_Storage::ensure_dir( $root . '/' . $sub ) ) {
-					@unlink( $spare . '/' . PodPub_Storage::MARKER ); // phpcs:ignore
-					@unlink( $spare . '/index.html' ); // phpcs:ignore
-					@rmdir( $spare ); // phpcs:ignore
-					wp_delete_post( (int) $id, true );
-					return new WP_Error( 'podpub_adopt', 'The folder for the new episodes could not be created inside ' . $root . '. Nothing was adopted.' );
-				}
+				$sub   = PodPub_Storage::unique_name( $root, $f['title'], 'podcast' );
 				$root .= '/' . $sub;
 				$rurl .= '/' . $sub;
 			} else {
@@ -1401,25 +1415,14 @@ class PodPub_Adopt {
 			}
 			update_post_meta( $id, PodPub_Feeds::META_ROOT, $root );
 			update_post_meta( $id, PodPub_Feeds::META_ROOT_URL, $rurl );
-			delete_post_meta( $id, PodPub_Feeds::META_FOLDER_KEY );
-			@unlink( $spare . '/' . PodPub_Storage::MARKER ); // phpcs:ignore
-			@unlink( $spare . '/index.html' ); // phpcs:ignore
-			@rmdir( $spare ); // phpcs:ignore
-			$folder = $root;
+			update_post_meta( $id, PodPub_Feeds::META_FEED_FILE, $tg['file'] );
+			update_post_meta( $id, PodPub_Feeds::META_FEED_URL, $tg['url'] );
 		}
-		$details = $f['details'];
-		$img     = self::fetch_image( $f['image_url'], $folder, $art, $warnings, 'Show art' );
-		if ( $img ) {
-			$details['image']       = $img['name'];
-			$details['image_w']     = $img['width'];
-			$details['image_sizes'] = $img['sizes'];
-		}
-		PodPub_Details::save( $id, $details );
-		if ( $f['target']['in_place'] ) {
-			update_post_meta( $id, PodPub_Feeds::META_FEED_FILE, $f['target']['file'] );
-			update_post_meta( $id, PodPub_Feeds::META_FEED_URL, $f['target']['url'] );
-		}
-		$n = 0;
+		$pending = array( 'step' => 'details', 'visited' => array(), 'image_url' => $f['image_url'], 'art' => $art, 'episode_images' => array(), 'backup' => '', 'in_place' => (bool) $tg['in_place'] );
+		PodPub_Feeds::set_pending( $id, $pending ); // Set before anything else is stored, so nothing is written meanwhile.
+		PodPub_Details::save( $id, $f['details'] );
+		$n     = 0;
+		$taken = array();
 		foreach ( $f['episodes'] as $e ) {
 			$ed = $e['data'];
 			if ( ! empty( $e['match'] ) ) {
@@ -1428,61 +1431,127 @@ class PodPub_Adopt {
 				$ed['audio_size']   = $e['match']['size'];
 				$ed['external_url'] = '';
 			}
-			$eid = PodPub_Episodes::import_record( $id, $e['title'], $ed, empty( $e['match'] ) ? '' : $e['match']['dir'] );
+			$eid = PodPub_Episodes::import_record( $id, $e['title'], $ed, empty( $e['match'] ) ? '' : $e['match']['dir'], true, $taken );
 			if ( is_wp_error( $eid ) ) {
 				$warnings[] = 'Episode "' . $e['title'] . '" was not created: ' . $eid->get_error_message();
 				continue;
 			}
 			++$n;
 			if ( '' !== $e['image_url'] ) {
-				$ef  = $folder . '/' . PodPub_Episodes::dir_name( $eid );
-				$pic = self::fetch_image( $e['image_url'], $ef, 'image', $warnings, 'Episode "' . $e['title'] . '"' );
-				if ( $pic ) {
-					$d                = PodPub_Episodes::details( $eid );
-					$d['image']       = $pic['name'];
-					$d['image_w']     = $pic['width'];
-					$d['image_sizes'] = $pic['sizes'];
-					update_post_meta( $eid, PodPub_Episodes::META, $d );
-				}
+				$pending['episode_images'][ $eid ] = $e['image_url'];
 			}
 		}
+		PodPub_Feeds::set_pending( $id, $pending );
+		return array( 'id' => (int) $id, 'episodes' => $n, 'warnings' => $warnings );
+	}
 
-		// Every adopted podcast gets WordPress posts and a podcast page: a post for each published episode (its show notes, or its description), then the page that lists them.
-		$ps       = PodPub_Posts::save_settings( $id, array( 'enabled' => 1, 'page' => 1 ) );
-		$warnings = array_merge( $warnings, $ps['errors'], $ps['warnings'] );
-		if ( ! $ps['errors'] ) {
-			$made  = 0;
-			$todo  = 0;
-			$begin = microtime( true );
-			$pw    = array();
+	/**
+	 * Create podcast: make the folders, fetch the pictures, make the posts and the page, copy the old
+	 * feed file to a backup and write the feed. If the backup or the feed cannot be written the podcast
+	 * stays in set-up so Create podcast can be pressed again (the posts and pictures already made are
+	 * kept, not made twice, and the old file is backed up only once).
+	 *
+	 * @param int $id Podcast record id.
+	 * @return array|WP_Error { id, warnings, backup, written }
+	 */
+	public static function finalize( $id ) {
+		$pending = PodPub_Feeds::pending_raw( $id );
+		if ( ! $pending ) {
+			return new WP_Error( 'podpub_adopt', 'This podcast is not waiting to be created.' );
+		}
+		$warnings = array();
+		PodPub_Feeds::$finalizing = true;
+		try {
+			$root = PodPub_Feeds::root_path( $id );
+			if ( '' === $root || ! PodPub_Storage::ensure_dir( $root ) ) {
+				return new WP_Error( 'podpub_adopt', 'The folder for the podcast (' . $root . ') could not be created, so nothing was written. Check the folder permissions and press Create podcast again.' );
+			}
+			if ( ! PodPub_Feeds::has_custom_root( $id ) && '' === (string) get_post_meta( $id, PodPub_Feeds::META_FOLDER_KEY, true ) ) {
+				$key = bin2hex( random_bytes( 16 ) );
+				if ( false !== @file_put_contents( $root . '/' . PodPub_Storage::MARKER, $key ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors,WordPress.WP.AlternativeFunctions
+					update_post_meta( $id, PodPub_Feeds::META_FOLDER_KEY, $key );
+				}
+			}
+			$details = PodPub_Details::get( $id );
+			if ( '' === $details['image'] && '' !== $pending['image_url'] ) {
+				$img = self::fetch_image( $pending['image_url'], $root, $pending['art'], $warnings, 'Show art' );
+				if ( $img ) {
+					$details['image']       = $img['name'];
+					$details['image_w']     = $img['width'];
+					$details['image_sizes'] = $img['sizes'];
+					PodPub_Details::save( $id, $details );
+				}
+			}
 			foreach ( PodPub_Episodes::all( $id ) as $ep ) {
-				if ( microtime( true ) - $begin > 20 ) {
-					++$todo; // Out of time for this request.
+				$ef = $root . '/' . PodPub_Episodes::dir_name( $ep->ID );
+				if ( ! PodPub_Storage::ensure_dir( $ef ) ) {
+					$warnings[] = 'The folder for episode "' . $ep->post_title . '" could not be created.';
 					continue;
 				}
-				$pr    = PodPub_Posts::sync_episode( $id, $ep->ID );
-				$pw    = array_merge( $pw, $pr['warnings'] );
-				$made += $pr['post'] ? 1 : 0;
+				$d = PodPub_Episodes::details( $ep->ID );
+				if ( isset( $pending['episode_images'][ $ep->ID ] ) && '' === $d['image'] ) {
+					$pic = self::fetch_image( $pending['episode_images'][ $ep->ID ], $ef, 'image', $warnings, 'Episode "' . $ep->post_title . '"' );
+					if ( $pic ) {
+						$d['image']       = $pic['name'];
+						$d['image_w']     = $pic['width'];
+						$d['image_sizes'] = $pic['sizes'];
+						update_post_meta( $ep->ID, PodPub_Episodes::META, $d );
+					}
+				}
 			}
-			$warnings   = array_merge( $warnings, array_values( array_unique( $pw ) ), PodPub_Posts::sync_page( $id, true ) );
-			$warnings[] = 'A WordPress page for the podcast and ' . $made . ' episode post' . ( 1 === $made ? '' : 's' ) . ' were made.' . ( $todo ? ' The rest (' . $todo . ' episode' . ( 1 === $todo ? '' : 's' ) . ') ran out of time: open each episode and save it to make its post.' : '' );
-		}
 
-		$backup = '';
-		if ( $f['target']['in_place'] ) {
-			$file   = $f['target']['file'];
-			$backup = PodPub_FeedXml::backup( $file );
-			if ( '' === $backup ) {
-				$warnings[] = 'The old feed file could not be copied, so it was NOT replaced. The podcast was adopted but its feed has not been written; fix the folder permissions and save the podcast to write it.';
-				update_post_meta( $id, PodPub_Feeds::META_FEED_FILE, '' );
-				update_post_meta( $id, PodPub_Feeds::META_FEED_URL, '' );
-				$backup = '';
+			// A post for each published episode (its show notes, or its description), then the page that lists them, as set on the WordPress posts step.
+			$ps = PodPub_Posts::settings( $id );
+			$made_posts = 0;
+			if ( $ps['enabled'] ) {
+				$made  = 0;
+				$todo  = 0;
+				$begin = microtime( true );
+				$pw    = array();
+				foreach ( PodPub_Episodes::all( $id ) as $ep ) {
+					if ( microtime( true ) - $begin > 20 ) {
+						++$todo; // Out of time for this request.
+						continue;
+					}
+					$pr    = PodPub_Posts::sync_episode( $id, $ep->ID );
+					$pw    = array_merge( $pw, $pr['warnings'] );
+					$made += $pr['post'] ? 1 : 0;
+				}
+				$warnings = array_merge( $warnings, array_values( array_unique( $pw ) ) );
+				$made_posts = $made;
+				if ( $todo ) {
+					$warnings[] = $todo . ' episode' . ( 1 === $todo ? '' : 's' ) . ' ran out of time: open each and save it to make its post.';
+				}
 			}
+			if ( $ps['page'] ) {
+				$warnings = array_merge( $warnings, PodPub_Posts::sync_page( $id, true ) );
+			}
+			if ( $ps['page'] && $ps['enabled'] ) {
+				$warnings[] = 'A WordPress page for the podcast and ' . $made_posts . ' episode post' . ( 1 === $made_posts ? '' : 's' ) . ' were made.';
+			} elseif ( $ps['page'] ) {
+				$warnings[] = 'A WordPress page for the podcast was made.';
+			} elseif ( $ps['enabled'] ) {
+				$warnings[] = $made_posts . ' episode post' . ( 1 === $made_posts ? '' : 's' ) . ' made.';
+			}
+
+			$backup = (string) $pending['backup'];
+			$target = PodPub_Feeds::feed_target( $id );
+			if ( $pending['in_place'] && '' === $backup && is_file( $target['file'] ) ) {
+				$backup = PodPub_FeedXml::backup( $target['file'] );
+				if ( '' === $backup ) {
+					return new WP_Error( 'podpub_adopt', 'The old feed file could not be copied to a backup, so it was NOT replaced and the podcast was not created. Fix the permissions of ' . dirname( $target['file'] ) . ' and press Create podcast again.' );
+				}
+				$pending['backup'] = $backup;
+				PodPub_Feeds::set_pending( $id, $pending );
+			}
+			$written = PodPub_FeedXml::write( $id, true, false );
+			if ( is_wp_error( $written ) ) {
+				return new WP_Error( 'podpub_adopt', 'The feed could not be written, so the podcast was not created: ' . lcfirst( $written->get_error_message() ) . ' Fix this and press Create podcast again.' );
+			}
+			PodPub_Feeds::clear_pending( $id );
+			return array( 'id' => (int) $id, 'warnings' => $warnings, 'backup' => $backup, 'written' => true );
+		} finally {
+			PodPub_Feeds::$finalizing = false;
 		}
-		$written = PodPub_FeedXml::write( $id, true, false );
-		if ( is_wp_error( $written ) ) {
-			$warnings[] = 'The podcast was adopted, but ' . lcfirst( $written->get_error_message() );
-		}
-		return array( 'id' => (int) $id, 'episodes' => $n, 'warnings' => $warnings, 'backup' => $backup, 'written' => ! is_wp_error( $written ) );
 	}
 }

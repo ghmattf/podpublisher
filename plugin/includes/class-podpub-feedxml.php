@@ -299,6 +299,9 @@ class PodPub_FeedXml {
 	 * @return string|WP_Error Full path of the file written.
 	 */
 	public static function write( $id, $force = false, $backup = true ) {
+		if ( PodPub_Feeds::is_pending( $id ) ) {
+			return new WP_Error( 'podpub_feed', 'This podcast has not been created yet, so its feed is not written. Finish the set-up steps and use Create podcast.' );
+		}
 		$folder = PodPub_Feeds::root_path( $id );
 		$xml    = self::compose( $id );
 		if ( is_wp_error( $xml ) ) {
