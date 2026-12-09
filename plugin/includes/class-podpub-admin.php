@@ -131,6 +131,23 @@ class PodPub_Admin {
 	}
 
 	/**
+	 * While a podcast is being set up, the picture address read from the feed for an episode (the
+	 * picture itself is only fetched and saved on Create podcast). '' when there is none or the
+	 * episode already has its own picture.
+	 */
+	private static function pending_picture( $id, $eid ) {
+		if ( ! PodPub_Feeds::is_pending( $id ) ) {
+			return '';
+		}
+		$p = PodPub_Feeds::pending_raw( $id );
+		$u = isset( $p['episode_images'][ $eid ] ) ? (string) $p['episode_images'][ $eid ] : '';
+		if ( ! preg_match( '#^https?://#i', $u ) || '' !== PodPub_Episodes::details( $eid )['image'] ) {
+			return '';
+		}
+		return $u;
+	}
+
+	/**
 	 * A podcast that is still being set up cannot have its episodes or feed changed: stop the request.
 	 */
 	private static function block_pending() {
@@ -1325,7 +1342,9 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 				$d    = PodPub_Episodes::details( $e->ID );
 				$stat = 'published' !== $d['status'] ? self::pill( 'Draft', 'draft' ) : ( PodPub_Episodes::has_audio( $d ) ? self::pill( 'Published', 'ok' ) : self::pill( 'Published (no audio)', 'warn' ) );
 				$num  = $d['episode'] ? ( $d['season'] ? 'S' . (int) $d['season'] . ' ' : '' ) . 'E' . (int) $d['episode'] . ' &middot; ' : '';
-				echo '<tr><td>' . $num . '<strong><a href="' . esc_url( self::feed_page_url( $id, array( 'episode' => (int) $e->ID ) ) ) . '">' . esc_html( $e->post_title ) . '</a></strong></td><td>' . esc_html( PodPub_Episodes::format_date( $d['published'] ) ) . '</td><td>' . $stat . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+				$pic  = self::pending_picture( $id, $e->ID );
+				$img  = '' !== $pic ? '<img src="' . esc_url( $pic ) . '" alt="" loading="lazy" style="width:40px;height:40px;object-fit:cover;vertical-align:middle;margin-right:8px;border-radius:3px">' : '';
+				echo '<tr><td>' . $img . $num . '<strong><a href="' . esc_url( self::feed_page_url( $id, array( 'episode' => (int) $e->ID ) ) ) . '">' . esc_html( $e->post_title ) . '</a></strong></td><td>' . esc_html( PodPub_Episodes::format_date( $d['published'] ) ) . '</td><td>' . $stat . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
 			}
 			echo '</tbody></table>';
 			return;
@@ -1421,6 +1440,10 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		$ex = $v( 'explicit', $d['explicit'] );
 		echo '<tr><th scope="row"><label for="ep_ex">Explicit *</label></th><td><select id="ep_ex" name="podpub_ep[explicit]" required><option value=""' . selected( $ex, '', false ) . '>Choose&hellip;</option><option value="yes"' . selected( $ex, 'yes', false ) . '>Yes, this episode is explicit</option><option value="no"' . selected( $ex, 'no', false ) . '>No, it is not</option></select></td></tr>';
 		echo '<tr><th scope="row"><label for="ep_img">Episode picture</label></th><td>';
+		$feed_pic = $post ? self::pending_picture( $id, $eid ) : '';
+		if ( '' !== $feed_pic ) {
+			echo '<p><img src="' . esc_url( $feed_pic ) . '" alt="" style="max-width:120px;height:auto"><br><span class="description">The picture from the feed. It is saved in the podcast folder when you press Create podcast.</span></p>';
+		}
 		if ( $post && '' !== $d['image'] && '' !== PodPub_Feeds::root_url( $id ) ) {
 			echo '<p><img src="' . esc_url( PodPub_Feeds::root_url( $id ) . '/' . PodPub_Episodes::dir_name( $eid ) . '/' . $d['image'] ) . '" alt="" style="max-width:120px;height:auto"> <label><input type="checkbox" name="podpub_ep[remove_image]" value="1"> Remove it</label></p>';
 		}

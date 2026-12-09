@@ -162,9 +162,18 @@ $_GET = array( 'step' => 'episodes' );
 ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
 check( 'wizard: Review episodes lists the episodes, offers no Add episode or live form, and continues to the last step', false === strpos( $h, 'Add episode' ) && false !== strpos( $h, 'Continue' ) );
 $eps0 = PodPub_Episodes::all( $pid );
+$pp = PodPub_Feeds::pending_raw( $pid ); $pp['episode_images'][ $eps0[0]->ID ] = 'https://feed.example/ep1.jpg'; PodPub_Feeds::set_pending( $pid, $pp );
+$_GET = array( 'step' => 'episodes' );
+ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
+check( 'wizard: the review list shows the episode picture from the feed', false !== strpos( $h, 'src="https://feed.example/ep1.jpg"' ) );
+$pp['episode_images'][ $eps0[0]->ID ] = 'javascript:alert(1)'; PodPub_Feeds::set_pending( $pid, $pp );
+ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
+check( 'wizard: a picture address that is not http(s) is not shown', false === strpos( $h, 'javascript:' ) );
+$pp['episode_images'][ $eps0[0]->ID ] = 'https://feed.example/ep1.jpg'; PodPub_Feeds::set_pending( $pid, $pp );
 $_GET = array( 'episode' => (string) $eps0[0]->ID );
 ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
 check( 'wizard: an episode opens read-only (whole form disabled, view only note)', false !== strpos( $h, '<fieldset disabled' ) && false !== strpos( $h, 'View only' ) );
+check( 'wizard: the read-only episode shows the picture from the feed and says when it is saved', false !== strpos( $h, 'src="https://feed.example/ep1.jpg"' ) && false !== strpos( $h, 'when you press Create podcast' ) );
 $_POST = array( 'podpub_id' => $pid ); $threw = false;
 try { PodPub_Admin::handle_save_episode(); } catch ( Redirect $r ) { $threw = false !== strpos( $r->to, 'step=feed' ); } catch ( Exception $e ) { $threw = true; }
 check( 'wizard: saving an episode is refused while the podcast is not created', $threw );
