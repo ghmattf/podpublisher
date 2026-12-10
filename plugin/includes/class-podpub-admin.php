@@ -600,6 +600,21 @@ class PodPub_Admin {
 .podpub-itembar{margin:8px 0}
 .podpub-dialog{border:0;border-radius:8px;padding:0;overflow:hidden;width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 40px);box-shadow:0 10px 40px rgba(0,0,0,.35)}
 .podpub-dialog::backdrop{background:rgba(0,0,0,.5)}
+.podpub-del{width:min(520px,calc(100vw - 24px))}
+.podpub-del form{margin:0}
+.podpub-del-head{display:flex;gap:14px;align-items:center;background:#fcf0f1;border-bottom:1px solid #f1b1b4;padding:16px 20px}
+.podpub-del-head h2{margin:0 0 2px;color:#8a2424;font-size:18px}
+.podpub-del-head p{margin:0;color:var(--pp-text)}
+.podpub-del-icon{flex:0 0 36px;width:36px;height:36px;border-radius:50%;background:var(--pp-bad);color:#fff;font-weight:700;font-size:22px;line-height:36px;text-align:center}
+.podpub-del-body{padding:14px 20px 4px;max-height:50vh;overflow:auto}
+.podpub-del-big{font-size:15px;font-weight:600;margin:0 0 8px}
+.podpub-del-body ul{list-style:disc;margin:0 0 12px;padding:0 0 0 20px}
+.podpub-del-body li{margin:0 0 6px}
+.podpub-del-body code{word-break:break-all}
+.podpub-del-backup{background:#fff8e5;border:1px solid #f0d58a;border-radius:6px;padding:9px 12px;margin:0 0 12px}
+.podpub-del-foot{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;padding:12px 20px 16px;border-top:1px solid var(--pp-border);background:var(--pp-soft)}
+.podpub-del-go.button{background:var(--pp-bad);border-color:#b32d2e;color:#fff}
+.podpub-del-go.button:hover,.podpub-del-go.button:focus{background:#b32d2e;border-color:#8a2424;color:#fff}
 .podpub-dialog-box{padding:18px 20px;overflow:auto;max-height:calc(100vh - 40px)}
 .podpub-dialog-box h2{margin-top:0}
 .podpub-dialog-fields{display:grid;gap:12px}
@@ -1802,26 +1817,38 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		if ( PodPub_Feeds::is_pending( $id ) ) {
 			return;
 		}
-		echo '<p style="margin-top:6px"><button type="submit" form="podpub-delete-all" class="button delete">Delete podcast</button> <span class="podpub-hint">Permanently deletes the podcast, its feed and its files.</span></p>';
+		echo '<p style="margin-top:6px"><button type="button" class="button delete" onclick="var d=document.getElementById(\'podpub-delete-dlg\');if(d.showModal){d.showModal();}else if(confirm(\'Permanently delete this podcast, its feed and its files? Make sure you have a backup.\')){document.getElementById(\'podpub-delete-all\').submit();}">Delete podcast</button> <span class="podpub-hint">Permanently deletes the podcast, its feed and its files.</span></p>';
 	}
 
 	private static function render_delete_form( $id ) {
 		if ( PodPub_Feeds::is_pending( $id ) ) {
 			return;
 		}
-		$n    = count( PodPub_Episodes::all( $id ) );
-		$path = PodPub_Feeds::root_path( $id );
-		$msg  = 'DELETE THIS PODCAST FOR GOOD?' . "\n\n";
+		$n     = count( PodPub_Episodes::all( $id ) );
+		$path  = PodPub_Feeds::root_path( $id );
+		$feed  = PodPub_Feeds::get( $id );
+		$title = $feed ? $feed->post_title : '';
+		$eps   = $n . ( 1 === $n ? ' episode' : ' episodes' );
+		echo '<dialog id="podpub-delete-dlg" class="podpub-dialog podpub-del" aria-labelledby="podpub-del-h">';
+		echo '<form id="podpub-delete-all" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		echo '<div class="podpub-del-head"><span class="podpub-del-icon" aria-hidden="true">!</span><div><h2 id="podpub-del-h">Delete this podcast?</h2><p><strong>' . esc_html( $title ) . '</strong> &middot; ' . esc_html( $eps ) . '</p></div></div>';
+		echo '<div class="podpub-del-body">';
+		echo '<p class="podpub-del-big">This cannot be undone.</p><ul>';
 		if ( PodPub_Feeds::has_custom_root( $id ) ) {
-			$msg .= 'The podcast and its ' . $n . ( 1 === $n ? ' episode' : ' episodes' ) . ' will be removed from PodPublisher. Its folder (' . $path . ') was already on the server when the feed was adopted, so its files are NOT deleted; delete them by hand if you want them gone.';
+			echo '<li>The podcast and its ' . esc_html( $eps ) . ' are removed from PodPublisher.</li>';
+			echo '<li>Its folder, <code>' . esc_html( $path ) . '</code>, was already on the server when the feed was adopted, so <strong>its files are not deleted</strong>. Delete them by hand if you want them gone.</li>';
 		} else {
-			$msg .= 'The feed and ALL of its files will be permanently deleted and lost forever: the folder ' . $path . ' with the feed file, the show art and every episode folder with its audio, chapters and other files. The podcast and its ' . $n . ( 1 === $n ? ' episode' : ' episodes' ) . ' are removed from PodPublisher, and apps and directories that use this feed will stop working.';
+			echo '<li>The folder <code>' . esc_html( $path ) . '</code> is <strong>permanently deleted and lost forever</strong>: the feed file, the show art, and every episode folder with its audio, chapters and other files.</li>';
+			echo '<li>The podcast and its ' . esc_html( $eps ) . ' are removed from PodPublisher.</li>';
+			echo '<li>Apps and directories that use this feed will stop working.</li>';
 		}
-		$msg .= "\n\n" . 'The podcast\'s WordPress page and episode posts are moved to the trash.' . "\n\n" . 'Make sure you have a backup of everything you want to keep BEFORE you continue. This cannot be undone.';
-		echo '<form id="podpub-delete-all" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" onsubmit="return confirm(' . esc_attr( wp_json_encode( $msg ) ) . ');">';
+		echo '<li>The podcast&rsquo;s WordPress page and episode posts are moved to the trash.</li></ul>';
+		echo '<div class="podpub-del-backup"><strong>Back up first.</strong> Make sure you have a copy of everything you want to keep before you continue.</div>';
+		echo '</div>';
 		echo '<input type="hidden" name="action" value="podpub_delete_podcast"><input type="hidden" name="podpub_id" value="' . (int) $id . '"><input type="hidden" name="podpub_delete_files" value="1"><input type="hidden" name="podpub_delete_posts" value="1">';
 		wp_nonce_field( 'podpub_delete_podcast' );
-		echo '</form>';
+		echo '<div class="podpub-del-foot"><button type="button" class="button button-primary" onclick="this.closest(\'dialog\').close()" autofocus>Cancel, keep my podcast</button><button type="submit" class="button podpub-del-go">Delete podcast forever</button></div>';
+		echo '</form></dialog>';
 	}
 
 	private static function render_delete_podcast( $id, $feed ) {
