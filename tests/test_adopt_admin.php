@@ -137,6 +137,7 @@ check( 'confirm: nothing written yet: the old feed is untouched, no backup, no p
 $pid = $pods[0]->ID;
 ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
 check( 'wizard: the first step shows Nothing has been written yet, the steps, Save and continue, and Discard', false !== strpos( $h, 'Nothing has been written yet' ) && false !== strpos( $h, '1. Details' ) && false !== strpos( $h, '5. Feed and files' ) && false !== strpos( $h, 'Save and continue' ) && false !== strpos( $h, 'Discard this set-up' ) && false === strpos( $h, 'Save and write feed' ) && false === strpos( $h, 'Delete podcast' ) );
+check( 'wizard: the Details step previews the show art', false !== strpos( $h, '<img src="https://oldshow.example.com/cover.png" alt="Show art"' ) );
 check( 'wizard: later steps are not open yet', false !== strpos( $h, 'aria-disabled="true">2. Podcasting 2.0' ) );
 $_GET = array( 'step' => 'feed' );
 ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
