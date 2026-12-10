@@ -1731,6 +1731,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			self::render_savebar( 'Save and continue', 'The page and posts are made when you press Create podcast.' );
 		} else {
 			self::render_savebar( 'Save WordPress post settings', 'Does not change the feed file.' );
+			self::render_delete_button( $id );
 		}
 		echo '</form>';
 	}
@@ -1790,6 +1791,36 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			echo '<div class="notice notice-warning inline"><p><strong>This rewrites the existing feed file in place</strong> (<code>' . esc_html( $t['file'] ) . '</code>). A backup of the old file is made first, next to it as <code>.bak</code>. If the backup cannot be made, the feed is not touched.</p></div>';
 		}
 		submit_button( 'Create podcast', 'primary', 'submit', false );
+		echo '</form>';
+	}
+
+	/**
+	 * "Delete podcast" under the Save buttons of the edit screens. The button belongs to a form that is
+	 * placed once on the page, outside the Save forms (forms cannot be nested), through the form attribute.
+	 */
+	private static function render_delete_button( $id ) {
+		if ( PodPub_Feeds::is_pending( $id ) ) {
+			return;
+		}
+		echo '<p style="margin-top:6px"><button type="submit" form="podpub-delete-all" class="button delete">Delete podcast</button> <span class="podpub-hint">Permanently deletes the podcast, its feed and its files.</span></p>';
+	}
+
+	private static function render_delete_form( $id ) {
+		if ( PodPub_Feeds::is_pending( $id ) ) {
+			return;
+		}
+		$n    = count( PodPub_Episodes::all( $id ) );
+		$path = PodPub_Feeds::root_path( $id );
+		$msg  = 'DELETE THIS PODCAST FOR GOOD?' . "\n\n";
+		if ( PodPub_Feeds::has_custom_root( $id ) ) {
+			$msg .= 'The podcast and its ' . $n . ( 1 === $n ? ' episode' : ' episodes' ) . ' will be removed from PodPublisher. Its folder (' . $path . ') was already on the server when the feed was adopted, so its files are NOT deleted; delete them by hand if you want them gone.';
+		} else {
+			$msg .= 'The feed and ALL of its files will be permanently deleted and lost forever: the folder ' . $path . ' with the feed file, the show art and every episode folder with its audio, chapters and other files. The podcast and its ' . $n . ( 1 === $n ? ' episode' : ' episodes' ) . ' are removed from PodPublisher, and apps and directories that use this feed will stop working.';
+		}
+		$msg .= "\n\n" . 'The podcast\'s WordPress page and episode posts are moved to the trash.' . "\n\n" . 'Make sure you have a backup of everything you want to keep BEFORE you continue. This cannot be undone.';
+		echo '<form id="podpub-delete-all" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" onsubmit="return confirm(' . esc_attr( wp_json_encode( $msg ) ) . ');">';
+		echo '<input type="hidden" name="action" value="podpub_delete_podcast"><input type="hidden" name="podpub_id" value="' . (int) $id . '"><input type="hidden" name="podpub_delete_files" value="1"><input type="hidden" name="podpub_delete_posts" value="1">';
+		wp_nonce_field( 'podpub_delete_podcast' );
 		echo '</form>';
 	}
 
@@ -2261,6 +2292,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		} else {
 			self::render_page_prompt( $id, 'details' );
 			self::render_savebar( 'Save and write feed', 'Saves the details and writes the feed file (the old file is kept as a backup). Save as draft stores them without writing the feed.', true );
+			self::render_delete_button( $id );
 		}
 		echo '</form>';
 		$tabs['details'] = array( 'label' => 'Details', 'html' => ob_get_clean() );
@@ -2278,6 +2310,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		} else {
 			self::render_page_prompt( $id, 'p20' );
 			self::render_savebar( 'Save and write feed', 'Saves these settings and writes the feed file. Save as draft stores them without writing the feed.', true );
+			self::render_delete_button( $id );
 		}
 		echo '</form>';
 		$tabs['p20'] = array( 'label' => 'Podcasting 2.0', 'html' => ob_get_clean() );
@@ -2324,6 +2357,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			self::render_steps( $id, $tabs );
 		} else {
 			self::render_tabs( $tabs, $default );
+			self::render_delete_form( $id );
 		}
 		echo '<p style="margin-top:16px"><a href="' . esc_url( self::list_url() ) . '">&larr; All podcasts</a></p></div>';
 	}
