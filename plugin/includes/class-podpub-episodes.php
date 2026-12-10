@@ -19,6 +19,7 @@ class PodPub_Episodes {
 	const MAX_DESCRIPTION = 4000;
 	/** Longest short description, in characters. */
 	const MAX_SHORT       = 280;
+	const MAX_AUTO        = 200; // Length of a description made from the show notes.
 	const MAX_SHOW_NOTES  = 50000;
 
 	public static function init() {
@@ -62,6 +63,7 @@ class PodPub_Episodes {
 	public static function defaults() {
 		return array_merge( array(
 			'description' => '',
+			'desc_source' => 'own', // notes = made from the show notes when the feed is written; own = typed by the owner. (Stored episodes without it keep their own.)
 			'show_notes'  => '',
 			'status'      => 'draft', // draft | published.
 			'published'   => 0,       // Unix time shown as the episode's date.
@@ -218,12 +220,21 @@ class PodPub_Episodes {
 		}
 		$notes = self::clean_show_notes( $get( 'show_notes' ) );
 		$desc  = trim( PodPub_Details::xml_clean( sanitize_textarea_field( $get( 'description' ) ) ) );
-		if ( '' === $desc && '' !== $notes ) {
-			$desc = self::short_text( self::notes_text( $notes ) ); // Left empty: the start of the show notes.
+		$src   = in_array( $get( 'desc_source' ), array( 'notes', 'own' ), true ) ? $get( 'desc_source' ) : ( isset( $current['desc_source'] ) ? $current['desc_source'] : 'own' );
+		if ( 'notes' === $src ) {
+			if ( '' !== $notes ) {
+				$desc = self::short_text( self::notes_text( $notes ), self::MAX_AUTO ); // Made from the show notes.
+			} elseif ( '' === $desc ) {
+				$desc = isset( $current['description'] ) ? (string) $current['description'] : '';
+			}
+			if ( '' === $desc ) {
+				$errors[] = 'Please add show notes to make the short description from, or choose Compose my own and type it.';
+			}
+		} elseif ( '' === $desc ) {
+			$errors[] = 'Please enter a short episode description.';
 		}
-		if ( '' === $desc ) {
-			$errors[] = 'Please enter a short episode description (or show notes to take it from).';
-		} elseif ( mb_strlen( $desc ) > self::MAX_DESCRIPTION ) {
+		$data['desc_source'] = $src;
+		if ( '' !== $desc && mb_strlen( $desc ) > self::MAX_DESCRIPTION ) {
 			$errors[] = 'The description is too long (the limit is ' . self::MAX_DESCRIPTION . ' characters).';
 		}
 		$data['description'] = $desc;
@@ -1134,6 +1145,10 @@ class PodPub_Episodes {
 	 * @return string
 	 */
 	public static function feed_description( $d, $mode, $post_url ) {
+		if ( isset( $d['desc_source'] ) && 'notes' === $d['desc_source'] && '' !== self::notes_text( $d['show_notes'] ) ) {
+			$s = self::short_text( self::notes_text( $d['show_notes'] ), self::MAX_AUTO ); // Made from the show notes as the feed is written.
+			return '' !== $post_url ? $s . "\n\nFull show notes: " . $post_url : $s;
+		}
 		if ( 'short' !== $mode ) {
 			return $d['description'];
 		}

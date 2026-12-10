@@ -1164,6 +1164,7 @@ class PodPub_Adopt {
 			'html'      => array( 'episodes' => $html_n, 'show' => $html_show, 'chosen' => $html_yes ),
 			'target'    => $target,
 			'guid'      => $m['guid'],
+			'art_url'   => (string) $m['image_url'],
 			'hash'      => substr( sha1( json_encode( $sig ) ), 0, 20 ),
 		);
 		return array(
