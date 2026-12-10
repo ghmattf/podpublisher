@@ -100,8 +100,9 @@ check( 'screen: the button and heading say Adopt a feed, not Import', false !== 
 check( 'screen: has a source box and a Check feed button, and no report yet', false !== strpos( $h, 'name="podpub_source"' ) && false !== strpos( $h, 'Check feed' ) && false === strpos( $h, 'Adopt this feed' ) );
 
 $h = screen( $OLD );
-check( 'report: shows the title, counts and the in-place note with the address', false !== strpos( $h, 'Adopt this feed' ) && false !== strpos( $h, 'in place' ) && false !== strpos( $h, esc_html( $OLDURL ) ) && false !== strpos( $h, 'episodes found' ) );
-check( 'report: the lost-tags table is shown and the checkbox is required', false !== strpos( $h, 'would be lost' ) && false !== strpos( $h, 'name="podpub_confirm" value="1" required' ) );
+check( 'report: shows the title, counts and the in-place note with the address', false !== strpos( $h, 'Review feed details' ) && false === strpos( $h, 'Adopt this feed' ) && false === strpos( $h, 'I have read the list above' ) && false !== strpos( $h, 'in place' ) && false !== strpos( $h, esc_html( $OLDURL ) ) && false !== strpos( $h, 'episodes found' ) );
+check( 'report: shows a preview of the show art', false !== strpos( $h, '<img src="https://oldshow.example.com/cover.png"' ) );
+check( 'report: the lost-tags table is shown and there is no checkbox to tick', false !== strpos( $h, 'would be lost' ) && false === strpos( $h, 'type="checkbox" name="podpub_confirm"' ) && false !== strpos( $h, 'name="podpub_confirm" value="1"' ) );
 check( 'report: hidden source and hash are in the confirm form', false !== strpos( $h, 'name="podpub_source" value="' . esc_attr( $OLD ) . '"' ) && 1 === preg_match( '/name="podpub_hash" value="[0-9a-f]{20}"/', $h ) );
 check( 'report: nothing was created by only checking', array() === get_posts( array( 'post_type' => 'podpub_feed' ) ) );
 
@@ -124,10 +125,6 @@ $GLOBALS['bad_nonce'] = true;
 $threw = false; try { confirm( array( 'podpub_source' => $OLD, 'podpub_hash' => $hash, 'podpub_confirm' => '1' ) ); } catch ( Exception $e ) { $threw = true; }
 check( 'confirm: refused with a bad nonce', $threw && array() === get_posts( array( 'post_type' => 'podpub_feed' ) ) );
 $GLOBALS['bad_nonce'] = false;
-$to = confirm( array( 'podpub_source' => $OLD, 'podpub_hash' => $hash ) );
-$n  = get_transient( 'podpub_notice_1' );
-check( 'confirm: without the tick nothing is adopted, and the owner is told', false !== strpos( $to, 'action=import' ) && ! empty( $n['adopt_error'] ) && array() === get_posts( array( 'post_type' => 'podpub_feed' ) ) );
-delete_transient( 'podpub_notice_1' );
 $to = confirm( array( 'podpub_source' => $OLD, 'podpub_hash' => 'deadbeef', 'podpub_confirm' => '1' ) );
 $n  = get_transient( 'podpub_notice_1' );
 check( 'confirm: a wrong hash adopts nothing and says to check again', ! empty( $n['adopt_error'] ) && false !== strpos( $n['adopt_error'], 'Nothing was changed' ) && array() === get_posts( array( 'post_type' => 'podpub_feed' ) ) );
@@ -174,6 +171,7 @@ $_GET = array( 'episode' => (string) $eps0[0]->ID );
 ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
 check( 'wizard: an episode opens read-only (whole form disabled, view only note)', false !== strpos( $h, '<fieldset disabled' ) && false !== strpos( $h, 'View only' ) );
 check( 'wizard: the read-only episode shows the picture from the feed and says when it is saved', false !== strpos( $h, 'src="https://feed.example/ep1.jpg"' ) && false !== strpos( $h, 'when you press Create podcast' ) );
+check( 'wizard: the view-only episode has no Save episode, Save as draft or Delete episode', false === strpos( $h, 'Save episode' ) && false === strpos( $h, 'Save as draft' ) && false === strpos( $h, 'Delete episode' ) );
 $_POST = array( 'podpub_id' => $pid ); $threw = false;
 try { PodPub_Admin::handle_save_episode(); } catch ( Redirect $r ) { $threw = false !== strpos( $r->to, 'step=feed' ); } catch ( Exception $e ) { $threw = true; }
 check( 'wizard: saving an episode is refused while the podcast is not created', $threw );

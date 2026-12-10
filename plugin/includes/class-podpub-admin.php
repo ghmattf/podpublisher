@@ -626,6 +626,7 @@ class PodPub_Admin {
 .podpub-audio-info p{margin:4px 0}
 .podpub-audio-pending{color:var(--pp-good,#0a6b2d);font-weight:600}
 .podpub-chunk-status{margin:4px 0}
+.podpub-chunk-prev{display:block;max-width:160px;max-height:160px;height:auto;margin:6px 0;border:1px solid var(--pp-border);border-radius:4px}
 .podpub-chunk-status.podpub-bad{color:var(--pp-bad)}
 CSS;
 	}
@@ -758,6 +759,8 @@ var slot=document.getElementById(box.getAttribute("data-slot")||""),fields=docum
 if(!inp||!go||!live||!window.XMLHttpRequest||!window.FormData||!window.Blob||!Blob.prototype.slice)return;
 box.classList.add("podpub-chunk-on");inp.removeAttribute("name");
 var busy=false,cancelled=false,xhr=null,form=inp.form;
+var pv=null;function prev(f){if(kind!=="image"||!window.URL||!URL.createObjectURL)return;if(!pv){pv=document.createElement("img");pv.alt="Preview";pv.className="podpub-chunk-prev";box.appendChild(pv);}if(pv.src&&pv.src.indexOf("blob:")===0)URL.revokeObjectURL(pv.src);pv.src=URL.createObjectURL(f);pv.hidden=false;}
+function unprev(){if(pv)pv.hidden=true;}
 function fmt(n){return n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";}
 function say(t,bad){st.textContent=t;st.className="podpub-chunk-status"+(bad?" podpub-bad":"");}
 function rid(){var a=new Uint8Array(16);(window.crypto||window.msCrypto).getRandomValues(a);var s="";for(var i=0;i<16;i++)s+=("0"+a[i].toString(16)).slice(-2);return s;}
@@ -785,16 +788,16 @@ x.send(d);
 go.addEventListener("click",function(){
 if(busy)return;var f=inp.files&&inp.files[0];
 if(!f){say("Choose a file first.",true);return;}
-var total=Math.ceil(f.size/csize),id=rid();busy=true;cancelled=false;hid.value="";box.removeAttribute("data-uploaded");bar.hidden=false;bar.max=f.size;bar.value=0;say("Uploading "+f.name+" ("+fmt(f.size)+")…");show(true);ev("start");
+var total=Math.ceil(f.size/csize),id=rid();busy=true;cancelled=false;hid.value="";unprev();box.removeAttribute("data-uploaded");bar.hidden=false;bar.max=f.size;bar.value=0;say("Uploading "+f.name+" ("+fmt(f.size)+")…");show(true);ev("start");
 var i=0;
 function end(){busy=false;show(false);ev("end");}
 function next(){
-if(i>=total){hid.value=id;bar.value=f.size;box.setAttribute("data-uploaded",f.name+" ("+fmt(f.size)+")");say("Uploaded "+f.name+" ("+fmt(f.size)+"). "+doneTxt);end();return;}
+if(i>=total){hid.value=id;bar.value=f.size;box.setAttribute("data-uploaded",f.name+" ("+fmt(f.size)+")");say("Uploaded "+f.name+" ("+fmt(f.size)+"). "+doneTxt);prev(f);end();return;}
 send(id,f,i,total,function(err){
 if(err){bar.hidden=true;say(err==="cancelled"?"Upload cancelled.":err,err!=="cancelled");end();return;}
 i++;next();});}
 next();});
-inp.addEventListener("change",function(){if(!busy){hid.value="";box.removeAttribute("data-uploaded");bar.hidden=true;say(inp.files&&inp.files.length?"Press Upload to send the file. Choosing it does not upload it.":"");}});
+inp.addEventListener("change",function(){if(!busy){hid.value="";unprev();box.removeAttribute("data-uploaded");bar.hidden=true;say(inp.files&&inp.files.length?"Press Upload to send the file. Choosing it does not upload it.":"");}});
 if(form)form.addEventListener("submit",function(e){
 var s=document.getElementById("ep_src"),useUp=kind!=="audio"||!s||s.value==="upload";
 if(busy){e.preventDefault();alert("A file is still uploading. Wait for it to finish, then press Save.");return;}
@@ -1401,9 +1404,9 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		if ( $post ) {
 			$d = PodPub_Episodes::details( $eid );
 		} else {
-			$d = array_merge( PodPub_Episodes::defaults(), array( 'published' => time() ) );
+			$d = array_merge( PodPub_Episodes::defaults(), array( 'published' => time(), 'desc_source' => 'notes' ) );
 			if ( ! empty( $_GET['copy'] ) && null !== ( $cd = PodPub_Episodes::copy_defaults( $id ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification,WordPress.CodeAnalysis.AssignmentInCondition
-				$d      = $cd;
+				$d      = array_merge( $cd, array( 'desc_source' => 'notes' ) );
 				$copied = true;
 				$title  = $cd['title'];
 			} else {
@@ -1435,7 +1438,12 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '<input type="hidden" name="podpub_tab" value="" data-podpub-tabfield>';
 		ob_start();
 		echo '<tr><th scope="row"><label for="ep_title">Title</label></th><td><input type="text" id="ep_title" class="regular-text" required name="podpub_ep[title]" value="' . esc_attr( $v( 'title', $title ) ) . '"></td></tr>';
-		echo '<tr><th scope="row"><label for="ep_desc">Short episode description</label></th><td><textarea id="ep_desc" name="podpub_ep[description]" rows="3" class="large-text" data-podpub-auto data-max="' . (int) PodPub_Episodes::MAX_SHORT . '">' . esc_textarea( $v( 'description', $d['description'] ) ) . '</textarea><p class="description">Plain text shown in podcast apps. While you have not typed here yourself it is filled in from the first ' . (int) PodPub_Episodes::MAX_SHORT . ' characters of the show notes above; clear it to have it filled in again. Left empty, it is filled in from the show notes when you save.</p></td></tr>';
+		$dsrc = $v( 'desc_source', $d['desc_source'] );
+		echo '<tr><th scope="row"><label for="ep_descsrc">Short episode description</label></th><td>';
+		echo '<select id="ep_descsrc" name="podpub_ep[desc_source]"><option value="notes"' . selected( $dsrc, 'notes', false ) . '>Generate from Show Notes</option><option value="own"' . selected( $dsrc, 'own', false ) . '>Compose my own</option></select>';
+		echo '<p class="description" data-podpub-descnote="notes"' . ( 'notes' === $dsrc ? '' : ' hidden' ) . '>Plain text shown in podcast apps generated from the first ' . (int) PodPub_Episodes::MAX_AUTO . ' characters of the show notes above and a link to the full show notes.</p>';
+		echo '<p class="description" data-podpub-descnote="own"' . ( 'own' === $dsrc ? '' : ' hidden' ) . '>Plain text shown in podcast apps.</p>';
+		echo '<textarea id="ep_desc" name="podpub_ep[description]" rows="3" class="large-text" data-podpub-desc' . ( 'own' === $dsrc ? '' : ' hidden' ) . '>' . esc_textarea( $v( 'description', $d['description'] ) ) . '</textarea></td></tr>';
 		echo '<tr><th scope="row"><label for="ep_kw">Keywords</label></th><td><input type="text" id="ep_kw" class="regular-text" maxlength="255" name="podpub_ep[keywords]" value="' . esc_attr( $v( 'keywords', $d['keywords'] ) ) . '"><p class="description">Optional, separated by commas.</p></td></tr>';
 		$ex = $v( 'explicit', $d['explicit'] );
 		echo '<tr><th scope="row"><label for="ep_ex">Explicit *</label></th><td><select id="ep_ex" name="podpub_ep[explicit]" required><option value=""' . selected( $ex, '', false ) . '>Choose&hellip;</option><option value="yes"' . selected( $ex, 'yes', false ) . '>Yes, this episode is explicit</option><option value="no"' . selected( $ex, 'no', false ) . '>No, it is not</option></select></td></tr>';
@@ -1542,13 +1550,9 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '<p class="podpub-dialog-err" role="alert"></p>';
 		echo '<div class="podpub-dialog-foot"><button type="button" class="button button-primary" data-podpub-audio-ok>OK</button><button type="button" class="button" data-podpub-audio-cancel>Cancel</button></div>';
 		echo '</div></dialog>';
-		echo '<script>(function(){var d=document.querySelector("[data-podpub-auto]");if(!d)return;var max=parseInt(d.getAttribute("data-max"),10)||280;
-function notes(){var e=window.tinymce&&tinymce.get("ep_notes");if(e&&!e.isHidden())return e.getContent();var t=document.getElementById("ep_notes");return t?t.value:"";}
-function text(h){h=h.replace(/<\/(p|li|h[1-6]|blockquote|pre)>|<br\s*\/?>|<hr\s*\/?>/gi," ");var b=new DOMParser().parseFromString(h,"text/html").body;return(b.textContent||"").replace(/\s+/g," ").trim();}
-function shorten(t){if(t.length<=max)return t;var c=t.slice(0,max),m=c.match(new RegExp("^(.{"+Math.ceil(max*0.4)+",}[.!?])(?:\\s|$)"));if(m)return m[1];c=t.slice(0,max-1);if(t.charAt(max-1)!==" ")c=c.replace(/\s+\S*$/,"");return c.replace(/[ ,;:\-\u2013\u2014]+$/,"")+"\u2026";}
-var last=notes(),auto=d.value===""||d.value===shorten(text(last));
-d.addEventListener("input",function(){auto=d.value==="";});
-setInterval(function(){var n=notes();if(n===last)return;last=n;if(auto)d.value=shorten(text(n));},700);})();</script>';
+		echo '<script>(function(){var s=document.getElementById("ep_descsrc");if(!s)return;var t=document.querySelector("[data-podpub-desc]"),n=document.querySelectorAll("[data-podpub-descnote]");
+function f(){var own=s.value==="own";if(t)t.hidden=!own;n.forEach(function(e){e.hidden=e.getAttribute("data-podpub-descnote")!==s.value;});}
+s.addEventListener("change",f);f();})();</script>';
 		echo '<script>(function(){var s=document.getElementById("ep_src");if(!s)return;function f(){document.querySelectorAll("[data-podpub-src]").forEach(function(e){e.hidden=e.getAttribute("data-podpub-src")!==s.value;});}s.addEventListener("change",f);f();})();</script>';
 		echo '</td></tr>';
 		echo '<tr><th scope="row"><label for="ep_date">Date and time</label></th><td><input type="datetime-local" id="ep_date" name="podpub_ep[published]" required value="' . esc_attr( $v( 'published', PodPub_Episodes::format_date( $d['published'] ) ) ) . '"><p class="description">In the site time zone.</p></td></tr>';
@@ -1568,7 +1572,7 @@ setInterval(function(){var n=notes();if(n===last)return;last=n;if(auto)d.value=s
 				$by[ $idm[1] ] = $row;
 			}
 		}
-		$placed = array( 'ep_title', 'ep_desc', 'ep_date', 'ep_type', 'ep_season', 'ep_num', 'ep_ex', 'ep_audio_open', 'ep_notes', 'ep_sub', 'ep_sum', 'ep_kw', 'ep_img' );
+		$placed = array( 'ep_title', 'ep_descsrc', 'ep_date', 'ep_type', 'ep_season', 'ep_num', 'ep_ex', 'ep_audio_open', 'ep_notes', 'ep_sub', 'ep_sum', 'ep_kw', 'ep_img' );
 		$group  = function ( $ids ) use ( $by, $placed ) {
 			$h = '<table class="form-table" role="presentation">';
 			foreach ( $ids as $k ) {
@@ -1586,7 +1590,7 @@ setInterval(function(){var n=notes();if(n===last)return;last=n;if(auto)d.value=s
 		$tabs = array(
 			'episode' => array( 'label' => 'Episode', 'html' => $group( array( 'ep_img', 'ep_title', 'ep_date', 'ep_type', 'ep_season', 'ep_num', 'ep_ex' ) ) ),
 			'media'   => array( 'label' => 'Media', 'html' => $group( array( 'ep_audio_open' ) ) ),
-			'notes'   => array( 'label' => 'Notes', 'html' => $group( array( 'ep_notes', 'ep_desc', 'ep_kw' ) ) ),
+			'notes'   => array( 'label' => 'Notes', 'html' => $group( array( 'ep_notes', 'ep_descsrc', 'ep_kw' ) ) ),
 		);
 		ob_start();
 		self::render_p20_fields( 'podpub_ep', $d, $in, true, $eid ? array( 'podcast' => (int) $id, 'episode' => $eid ) : null );
@@ -1609,6 +1613,10 @@ setInterval(function(){var n=notes();if(n===last)return;last=n;if(auto)d.value=s
 			$want = 'media';
 		}
 		self::render_tabs( $tabs, isset( $tabs[ $want ] ) ? $want : 'episode' );
+		if ( PodPub_Feeds::is_pending( $id ) ) { // View only while the podcast is being set up: no save or delete buttons.
+			echo '</form>';
+			return;
+		}
 		self::render_post_prompt( $id, $eid, $v );
 		echo '<div class="podpub-savebar" style="margin:0;border:1px solid var(--pp-border);border-radius:8px;margin-top:14px">';
 		submit_button( 'Save episode', 'primary', 'submit', false );
@@ -1888,6 +1896,9 @@ setInterval(function(){var n=notes();if(n===last)return;last=n;if(auto)d.value=s
 			echo '<li>' . (int) $r['skipped'] . ' items skipped.</li>';
 		}
 		echo '<li>The podcast and episode ids (guids) are kept, so directories and apps see the same show.</li></ul>';
+		if ( ! empty( $r['art_url'] ) && preg_match( '#^https?://#i', $r['art_url'] ) ) {
+			echo '<h4>Show art</h4><p><img src="' . esc_url( $r['art_url'] ) . '" alt="Show art" style="max-width:200px;max-height:200px;height:auto;border:1px solid #ddd;border-radius:4px"><br><span class="description">' . esc_html( $r['art_url'] ) . '</span></p>';
+		}
 		if ( ! empty( $r['target']['in_place'] ) ) {
 			echo '<p>The feed will be rewritten <strong>in place</strong> at <code>' . esc_html( $r['target']['url'] ) . '</code>, so its address does not change. A backup copy of the old file (.bak) is made first.</p>';
 			if ( ! empty( $r['target']['subfolder'] ) ) {
@@ -1943,12 +1954,8 @@ setInterval(function(){var n=notes();if(n===last)return;last=n;if(auto)d.value=s
 		}
 		echo '<input type="hidden" name="action" value="podpub_adopt_confirm"><input type="hidden" name="podpub_source" value="' . esc_attr( $source ) . '"><input type="hidden" name="podpub_hash" value="' . esc_attr( $r['hash'] ) . '">';
 		wp_nonce_field( 'podpub_adopt_confirm' );
-		if ( $needs ) {
-			echo '<p><label><input type="checkbox" name="podpub_confirm" value="1" required> I have read the list above and accept that these changes will happen.</label></p>';
-		} else {
-			echo '<input type="hidden" name="podpub_confirm" value="1">';
-		}
-		submit_button( 'Adopt this feed', 'primary', 'submit', false );
+		echo '<input type="hidden" name="podpub_confirm" value="1">';
+		submit_button( 'Review feed details', 'primary', 'submit', false );
 		echo '</form>';
 	}
 
@@ -2013,11 +2020,6 @@ setInterval(function(){var n=notes();if(n===last)return;last=n;if(auto)d.value=s
 		}
 		check_admin_referer( 'podpub_adopt_confirm' );
 		$key = 'podpub_notice_' . get_current_user_id();
-		if ( empty( $_POST['podpub_confirm'] ) ) {
-			set_transient( $key, array( 'adopt_error' => 'Tick the box to confirm before adopting.' ), 120 );
-			wp_safe_redirect( self::list_url( array( 'action' => 'import' ) ) );
-			exit;
-		}
 		$source = isset( $_POST['podpub_source'] ) ? trim( (string) wp_unslash( $_POST['podpub_source'] ) ) : '';
 		$hash   = isset( $_POST['podpub_hash'] ) ? sanitize_key( wp_unslash( $_POST['podpub_hash'] ) ) : '';
 		$loaded = PodPub_Adopt::load( $source );
