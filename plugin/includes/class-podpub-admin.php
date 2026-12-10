@@ -626,6 +626,7 @@ class PodPub_Admin {
 .podpub-audio-info p{margin:4px 0}
 .podpub-audio-pending{color:var(--pp-good,#0a6b2d);font-weight:600}
 .podpub-chunk-status{margin:4px 0}
+textarea[data-podpub-desc][hidden],p[data-podpub-descnote][hidden]{display:none!important}
 .podpub-chunk-prev{display:block;max-width:160px;max-height:160px;height:auto;margin:6px 0;border:1px solid var(--pp-border);border-radius:4px}
 .podpub-chunk-status.podpub-bad{color:var(--pp-bad)}
 CSS;
@@ -1440,7 +1441,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '<tr><th scope="row"><label for="ep_title">Title</label></th><td><input type="text" id="ep_title" class="regular-text" required name="podpub_ep[title]" value="' . esc_attr( $v( 'title', $title ) ) . '"></td></tr>';
 		$dsrc = $v( 'desc_source', $d['desc_source'] );
 		echo '<tr><th scope="row"><label for="ep_descsrc">Short episode description</label></th><td>';
-		echo '<select id="ep_descsrc" name="podpub_ep[desc_source]"><option value="notes"' . selected( $dsrc, 'notes', false ) . '>Generate from Show Notes</option><option value="own"' . selected( $dsrc, 'own', false ) . '>Compose my own</option></select>';
+		echo '<select id="ep_descsrc" name="podpub_ep[desc_source]" onchange="var td=this.parentNode,v=this.value;td.querySelector(\'[data-podpub-desc]\').hidden=v!==\'own\';td.querySelectorAll(\'[data-podpub-descnote]\').forEach(function(e){e.hidden=e.getAttribute(\'data-podpub-descnote\')!==v;});"><option value="notes"' . selected( $dsrc, 'notes', false ) . '>Generate from Show Notes</option><option value="own"' . selected( $dsrc, 'own', false ) . '>Compose my own</option></select>';
 		echo '<p class="description" data-podpub-descnote="notes"' . ( 'notes' === $dsrc ? '' : ' hidden' ) . '>Plain text shown in podcast apps generated from the first ' . (int) PodPub_Episodes::MAX_AUTO . ' characters of the show notes above and a link to the full show notes.</p>';
 		echo '<p class="description" data-podpub-descnote="own"' . ( 'own' === $dsrc ? '' : ' hidden' ) . '>Plain text shown in podcast apps.</p>';
 		echo '<textarea id="ep_desc" name="podpub_ep[description]" rows="3" class="large-text" data-podpub-desc' . ( 'own' === $dsrc ? '' : ' hidden' ) . '>' . esc_textarea( $v( 'description', $d['description'] ) ) . '</textarea></td></tr>';
@@ -1550,9 +1551,6 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '<p class="podpub-dialog-err" role="alert"></p>';
 		echo '<div class="podpub-dialog-foot"><button type="button" class="button button-primary" data-podpub-audio-ok>OK</button><button type="button" class="button" data-podpub-audio-cancel>Cancel</button></div>';
 		echo '</div></dialog>';
-		echo '<script>(function(){var s=document.getElementById("ep_descsrc");if(!s)return;var t=document.querySelector("[data-podpub-desc]"),n=document.querySelectorAll("[data-podpub-descnote]");
-function f(){var own=s.value==="own";if(t)t.hidden=!own;n.forEach(function(e){e.hidden=e.getAttribute("data-podpub-descnote")!==s.value;});}
-s.addEventListener("change",f);f();})();</script>';
 		echo '<script>(function(){var s=document.getElementById("ep_src");if(!s)return;function f(){document.querySelectorAll("[data-podpub-src]").forEach(function(e){e.hidden=e.getAttribute("data-podpub-src")!==s.value;});}s.addEventListener("change",f);f();})();</script>';
 		echo '</td></tr>';
 		echo '<tr><th scope="row"><label for="ep_date">Date and time</label></th><td><input type="datetime-local" id="ep_date" name="podpub_ep[published]" required value="' . esc_attr( $v( 'published', PodPub_Episodes::format_date( $d['published'] ) ) ) . '"><p class="description">In the site time zone.</p></td></tr>';
@@ -2249,6 +2247,9 @@ s.addEventListener("change",f);f();})();</script>';
 		}
 		if ( $wiz ) {
 			$art = (string) PodPub_Feeds::pending_raw( $id )['image_url'];
+			if ( preg_match( '#^https?://#i', $art ) ) {
+				echo '<p><img src="' . esc_url( $art ) . '" alt="Show art" style="max-width:200px;max-height:200px;height:auto;border:1px solid #ddd;border-radius:4px"></p>';
+			}
 			echo '<p class="description">' . ( '' !== $art ? 'The show art will be fetched from <code>' . esc_html( $art ) . '</code> and saved in the podcast folder when you press Create podcast. You can replace it after that.' : 'No show art was found in the feed. You can add it after the podcast has been created.' ) . '</p></td></tr>';
 		} else {
 			self::render_chunk_input( 'image', 'podpub_image', 'podpub[image_staged]', 'image/jpeg,image/png,image/gif', '', 'pp_img' );
