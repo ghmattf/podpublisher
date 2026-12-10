@@ -2,7 +2,7 @@
 // Adopting a feed whose descriptions hold HTML (0.28.0): the owner is asked whether to import it as show notes (which turns on posts).
 // Not a real WordPress: the few WordPress functions used are stood in for.
 define( 'ABSPATH', __DIR__ );
-define( 'PODPUB_VERSION', '0.31.1' );
+define( 'PODPUB_VERSION', '0.32.0' );
 $tmp = sys_get_temp_dir() . '/podpub_ah_' . getmypid();
 $GLOBALS['opts']  = array();
 $GLOBALS['meta']  = array();

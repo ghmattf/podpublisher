@@ -85,6 +85,8 @@ $h = page( 5 );
 check( 'podcast page: title is escaped', false !== strpos( $h, '<h1>My &lt;Show&gt;</h1>' ) );
 check( 'podcast page: details form, upload enabled, nonce and action', false !== strpos( $h, 'enctype="multipart/form-data"' ) && false !== strpos( $h, 'value="podpub_save_details"' ) && false !== strpos( $h, '_wpnonce' ) && false !== strpos( $h, 'name="podpub_image"' ) );
 check( 'podcast page: GIF offered for show art', false !== strpos( $h, 'image/gif' ) );
+check( 'delete podcast: a Delete podcast button under the Save buttons of the Details, Podcasting 2.0 and WordPress posts tabs, one form outside them', 3 === substr_count( $h, 'form="podpub-delete-all"' ) && 1 === substr_count( $h, '<form id="podpub-delete-all"' ) );
+check( 'delete podcast: the confirmation says forever, backup first, and the form deletes the files and trashes the posts', false !== strpos( $h, 'lost forever' ) && false !== strpos( $h, 'backup' ) && false !== strpos( $h, 'name="podpub_delete_files" value="1"' ) && false !== strpos( $h, 'name="podpub_delete_posts" value="1"' ) && false !== strpos( $h, 'value="podpub_delete_podcast"' ) );
 check( 'podcast page: feed address shown', false !== strpos( $h, "https://example.com/wp-content/uploads/podpublisher/$pdir/$pdir.xml" ) && false !== strpos( $h, 'not written yet' ) );
 check( 'new podcast (details not saved): no Episodes tab, no Add episode, Details is the default tab', false === strpos( $h, 'data-tab="episodes"' ) && false === strpos( $h, 'episode=new' ) && false !== strpos( $h, 'data-default="details"' ) );
 $_GET['episode'] = 'new';
