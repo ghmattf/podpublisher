@@ -2,7 +2,7 @@
 // Adopting a feed whose descriptions hold HTML (0.28.0): the owner is asked whether to import it as show notes (which turns on posts).
 // Not a real WordPress: the few WordPress functions used are stood in for.
 define( 'ABSPATH', __DIR__ );
-define( 'PODPUB_VERSION', '0.33.0' );
+define( 'PODPUB_VERSION', '0.34.0' );
 $tmp = sys_get_temp_dir() . '/podpub_ah_' . getmypid();
 $GLOBALS['opts']  = array();
 $GLOBALS['meta']  = array();
@@ -13,6 +13,7 @@ function wp_upload_dir() { global $tmp; return array( 'basedir' => $tmp . '/uplo
 function wp_mkdir_p( $d ) { return is_dir( $d ) || mkdir( $d, 0755, true ); }
 function get_option( $k, $d = false ) { return isset( $GLOBALS['opts'][ $k ] ) ? $GLOBALS['opts'][ $k ] : $d; }
 function get_locale() { return 'en_AU'; }
+if ( ! function_exists( 'wp_json_encode' ) ) { function wp_json_encode( $v ) { return json_encode( $v ); } }
 function wp_timezone() { return new DateTimeZone( 'Australia/Melbourne' ); }
 function get_post( $id ) { return isset( $GLOBALS['posts'][ $id ] ) ? $GLOBALS['posts'][ $id ] : null; }
 function get_posts( $a ) { $o = array(); foreach ( $GLOBALS['posts'] as $p ) { if ( $p->post_type === $a['post_type'] && ( ! isset( $a['post_parent'] ) || (int) $p->post_parent === (int) $a['post_parent'] ) ) { $o[] = $p; } } return $o; }

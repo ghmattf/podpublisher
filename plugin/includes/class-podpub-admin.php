@@ -1738,9 +1738,9 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		}
 		echo '</td></tr>';
 		echo '<tr><th scope="row">Podcast page</th><td><label><input type="checkbox" name="podpub_posts[page]" value="1"' . checked( $s['page'], true, false ) . '> Keep a WordPress page for this podcast that lists its published episodes</label>';
-		echo '<p class="description">The page shows the show art and description, then each published episode (newest first) with a link to its post. It is made when you save this tab and kept up to date when episodes are saved or deleted. Unticking it leaves the page as it is.</p>';
+		echo '<p class="description">The page is made once, when you save this tab (or press Create podcast). It has the show art and description and a Latest Posts block that lists the episode posts, newest first, filtered by the category chosen above (the site&rsquo;s default category when none is chosen). After that it is yours: PodPublisher never changes it, so edit it in WordPress as you like. Unticking this box leaves the page as it is.</p>';
 		if ( '' !== $page ) {
-			echo '<p><a href="' . esc_url( $page ) . '" target="_blank" rel="noopener">View the page</a></p>';
+			echo '<p><a class="button" href="' . esc_url( $page ) . '" target="_blank" rel="noopener">View the page <span class="dashicons dashicons-external" aria-hidden="true" style="font-size:16px;width:16px;height:16px;line-height:30px;vertical-align:middle"></span><span class="screen-reader-text">(opens in a new tab)</span></a></p>';
 		}
 		echo '</td></tr></table>';
 		if ( PodPub_Feeds::is_pending( $id ) ) {
