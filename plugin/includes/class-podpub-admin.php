@@ -163,8 +163,9 @@ class PodPub_Admin {
 	private static function wizard_redirect( $id, $step, $result ) {
 		if ( empty( $result['errors'] ) ) {
 			PodPub_Feeds::visit( $id, $step );
-			$i = array_search( $step, PodPub_Feeds::STEPS, true );
-			$step = PodPub_Feeds::STEPS[ min( $i + 1, count( PodPub_Feeds::STEPS ) - 1 ) ];
+			$steps = PodPub_Feeds::steps( $id );
+			$i     = array_search( $step, $steps, true );
+			$step  = $steps[ min( $i + 1, count( $steps ) - 1 ) ];
 		}
 		wp_safe_redirect( self::feed_page_url( $id, array( 'step' => $step ) ) );
 		exit;
@@ -209,12 +210,12 @@ class PodPub_Admin {
 		}
 		check_admin_referer( 'podpub_create_feed' );
 		$title = isset( $_POST['podpub_title'] ) ? wp_unslash( $_POST['podpub_title'] ) : '';
-		$id    = PodPub_Feeds::create( $title );
+		$id    = PodPub_Feeds::create_staged( $title ); // Only a record: nothing is written until Create podcast.
 		if ( is_wp_error( $id ) ) {
 			wp_safe_redirect( self::list_url( array( 'action' => 'new', 'podpub_error' => rawurlencode( $id->get_error_message() ) ) ) );
 			exit;
 		}
-		wp_safe_redirect( add_query_arg( 'page', self::SLUG_FEED . (int) $id, admin_url( 'admin.php' ) ) );
+		wp_safe_redirect( self::feed_page_url( $id, array( 'step' => 'details' ) ) );
 		exit;
 	}
 
@@ -1737,9 +1738,9 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		}
 		echo '</td></tr>';
 		echo '<tr><th scope="row">Podcast page</th><td><label><input type="checkbox" name="podpub_posts[page]" value="1"' . checked( $s['page'], true, false ) . '> Keep a WordPress page for this podcast that lists its published episodes</label>';
-		echo '<p class="description">The page shows the show art and description, then each published episode (newest first) with a link to its post. It is made when you save this tab and kept up to date when episodes are saved or deleted. Unticking it leaves the page as it is.</p>';
+		echo '<p class="description">The page is made once, when you save this tab (or press Create podcast). It has the show art and description and a Latest Posts block that lists the episode posts, newest first, filtered by the category chosen above (the site&rsquo;s default category when none is chosen). After that it is yours: PodPublisher never changes it, so edit it in WordPress as you like. Unticking this box leaves the page as it is.</p>';
 		if ( '' !== $page ) {
-			echo '<p><a href="' . esc_url( $page ) . '" target="_blank" rel="noopener">View the page</a></p>';
+			echo '<p><a class="button" href="' . esc_url( $page ) . '" target="_blank" rel="noopener">View the page <span class="dashicons dashicons-external" aria-hidden="true" style="font-size:16px;width:16px;height:16px;line-height:30px;vertical-align:middle"></span><span class="screen-reader-text">(opens in a new tab)</span></a></p>';
 		}
 		echo '</td></tr></table>';
 		if ( PodPub_Feeds::is_pending( $id ) ) {
@@ -1768,9 +1769,10 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		if ( ! PodPub_Feeds::step_open( $id, $cur ) ) {
 			$cur = 'details';
 		}
-		$pos = array_search( $cur, PodPub_Feeds::STEPS, true );
+		$steps = PodPub_Feeds::steps( $id );
+		$pos   = array_search( $cur, $steps, true );
 		echo '<nav class="nav-tab-wrapper" aria-label="Set-up steps">';
-		foreach ( PodPub_Feeds::STEPS as $i => $k ) {
+		foreach ( $steps as $i => $k ) {
 			$label = ( $i + 1 ) . '. ' . $names[ $k ];
 			if ( PodPub_Feeds::step_open( $id, $k ) ) {
 				echo '<a class="nav-tab' . ( $k === $cur ? ' nav-tab-active' : '' ) . '"' . ( $k === $cur ? ' aria-current="step"' : '' ) . ' href="' . esc_url( self::feed_page_url( $id, array( 'step' => $k ) ) ) . '">' . esc_html( $label ) . '</a>';
@@ -1784,7 +1786,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			echo '<p><a class="button button-primary" href="' . esc_url( self::feed_page_url( $id, array( 'step' => 'feed' ) ) ) . '">Continue</a></p>';
 		}
 		if ( $pos > 0 ) {
-			echo '<p><a href="' . esc_url( self::feed_page_url( $id, array( 'step' => PodPub_Feeds::STEPS[ $pos - 1 ] ) ) ) . '">&larr; Back</a></p>';
+			echo '<p><a href="' . esc_url( self::feed_page_url( $id, array( 'step' => $steps[ $pos - 1 ] ) ) ) . '">&larr; Back</a></p>';
 		}
 		echo '</section>';
 	}
@@ -1902,7 +1904,8 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		wp_nonce_field( 'podpub_create_feed' );
 		echo '<table class="form-table"><tr><th scope="row"><label for="podpub_title">Title</label></th>';
 		echo '<td><input type="text" id="podpub_title" name="podpub_title" class="regular-text" required></td></tr></table>';
-		submit_button( 'Create podcast' );
+		echo '<p class="description">The next screens take you through the details, Podcasting 2.0 settings and WordPress posts. Nothing is written to the server or to WordPress until you press Create podcast on the last step.</p>';
+		submit_button( 'Continue' );
 		echo '</form></div>';
 	}
 
@@ -2308,7 +2311,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			if ( preg_match( '#^https?://#i', $art ) ) {
 				echo '<p><img src="' . esc_url( $art ) . '" alt="Show art" style="max-width:200px;max-height:200px;height:auto;border:1px solid #ddd;border-radius:4px"></p>';
 			}
-			echo '<p class="description">' . ( '' !== $art ? 'The show art will be fetched from <code>' . esc_html( $art ) . '</code> and saved in the podcast folder when you press Create podcast. You can replace it after that.' : 'No show art was found in the feed. You can add it after the podcast has been created.' ) . '</p></td></tr>';
+			echo '<p class="description">' . ( '' !== $art ? 'The show art will be fetched from <code>' . esc_html( $art ) . '</code> and saved in the podcast folder when you press Create podcast. You can replace it after that.' : ( ! empty( PodPub_Feeds::pending_raw( $id )['new'] ) ? 'You can add the show art after the podcast has been created.' : 'No show art was found in the feed. You can add it after the podcast has been created.' ) ) . '</p></td></tr>';
 		} else {
 			self::render_chunk_input( 'image', 'podpub_image', 'podpub[image_staged]', 'image/jpeg,image/png,image/gif', '', 'pp_img' );
 			echo '<p class="description">JPEG, PNG or GIF, square, between 1400 x 1400 and 3000 x 3000 pixels, up to 10 MB. Saved in the podcast folder as cover.jpg, cover.png or cover.gif; smaller copies (300, 600, 1000 and 1500 pixels wide) are made automatically for apps to use (not for a GIF). Some directories (such as Apple Podcasts and Spotify) only take JPEG or PNG.</p></td></tr>';

@@ -188,6 +188,33 @@ check( 'create: the page and the posts were made as chosen', array() !== get_pos
 ob_start(); PodPub_Admin::render_feed( $pid ); $h = ob_get_clean();
 check( 'podcast page: shows the created notice and the kept feed address', false !== strpos( $h, 'Podcast created' ) && false !== strpos( $h, esc_html( $OLDURL ) ) && false !== strpos( $h, 'Delete podcast' ) );
 
+// ---- New podcast uses the same set-up ----
+$_POST = array( 'podpub_title' => 'Brand New Show' ); $_GET = array(); $to = '';
+try { PodPub_Admin::handle_create(); } catch ( Redirect $r ) { $to = $r->to; }
+$np = get_posts( array( 'post_type' => 'podpub_feed', 'title' => 'Brand New Show' ) );
+preg_match( '/podpublisher-feed-(\d+)/', $to, $im ); $nid2 = isset( $im[1] ) ? (int) $im[1] : 0;
+$ndir = PodPub_Storage::base_path() . '/' . PodPub_Feeds::dir_name( $nid2 );
+check( 'new podcast: only a record is made, in set-up, and the owner goes to the first step', $nid2 > 0 && PodPub_Feeds::is_pending( $nid2 ) && false !== strpos( $to, 'step=details' ) && ! empty( PodPub_Feeds::pending_raw( $nid2 )['new'] ) );
+check( 'new podcast: no folder, marker or feed is made yet', ! is_dir( $ndir ) && ! file_exists( $ndir . '/' . PodPub_Storage::MARKER ) );
+$_GET = array( 'step' => 'details' );
+ob_start(); PodPub_Admin::render_feed( $nid2 ); $h = ob_get_clean();
+check( 'new podcast: steps are Details, Podcasting 2.0, WordPress posts and Feed and files (no Review episodes with no episodes)', false !== strpos( $h, '1. Details' ) && false !== strpos( $h, '4. Feed and files' ) && false === strpos( $h, 'Review episodes' ) && false !== strpos( $h, 'You can add the show art after the podcast has been created.' ) );
+$_POST = array( 'podpub_id' => $nid2, 'podpub' => array( 'title' => 'Brand New Show', 'description' => 'A new show.', 'language' => 'en', 'explicit' => 'no', 'type' => 'episodic', 'author' => 'Me', 'desc_mode' => 'full' ) ); $_FILES = array();
+try { PodPub_Admin::handle_save_details(); } catch ( Redirect $r ) { $to = $r->to; }
+check( 'new podcast: Save and continue on Details goes to Podcasting 2.0', false !== strpos( $to, 'step=p20' ) );
+$_POST = array( 'podpub_id' => $nid2, 'podpub_p20' => array() );
+try { PodPub_Admin::handle_save_p20(); } catch ( Redirect $r ) { $to = $r->to; }
+$_POST = array( 'podpub_id' => $nid2, 'podpub_posts' => array( 'enabled' => '1', 'page' => '1' ) );
+try { PodPub_Admin::handle_save_posts(); } catch ( Redirect $r ) { $to = $r->to; }
+check( 'new podcast: after the posts step the next step is Feed and files (the review step is skipped)', false !== strpos( $to, 'step=feed' ) && ! is_dir( $ndir ) );
+$_GET = array( 'step' => 'feed' );
+ob_start(); PodPub_Admin::render_feed( $nid2 ); $h = ob_get_clean();
+check( 'new podcast: the last step has Create podcast and no in-place warning', false !== strpos( $h, 'value="podpub_create_podcast"' ) && false === strpos( $h, 'rewrites the existing feed file in place' ) );
+$_GET = array();
+$to = create_now( $nid2 ); $n = get_transient( 'podpub_notice_1' );
+check( 'new podcast: Create podcast makes the folder, marker and feed and ends the set-up', ! PodPub_Feeds::is_pending( $nid2 ) && is_dir( $ndir ) && file_exists( $ndir . '/' . PodPub_Storage::MARKER ) && is_file( $ndir . '/' . PodPub_Feeds::dir_name( $nid2 ) . '.xml' ) && ! empty( $n['adopted'] ) );
+delete_transient( 'podpub_notice_1' );
+
 // ---- Discard ----
 $DISC = put( "$tmp/uploads/disc.xml", $FIX );
 $dp = PodPub_Adopt::plan( PodPub_Adopt::load( $DISC ) );

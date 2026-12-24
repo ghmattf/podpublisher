@@ -317,7 +317,7 @@ class PodPub_Feeds {
 
 	public static function pending_raw( $id ) {
 		$p = get_post_meta( (int) $id, self::META_PENDING, true );
-		return is_array( $p ) && $p ? array_merge( array( 'step' => 'details', 'visited' => array(), 'image_url' => '', 'art' => 'cover', 'episode_images' => array(), 'backup' => '', 'in_place' => false ), $p ) : array();
+		return is_array( $p ) && $p ? array_merge( array( 'step' => 'details', 'visited' => array(), 'image_url' => '', 'art' => 'cover', 'episode_images' => array(), 'backup' => '', 'in_place' => false, 'new' => false ), $p ) : array();
 	}
 
 	public static function is_pending( $id ) {
@@ -328,28 +328,52 @@ class PodPub_Feeds {
 		update_post_meta( (int) $id, self::META_PENDING, $state );
 	}
 
+	/**
+	 * The set-up steps of a podcast: Review episodes is left out when there are no episodes to review
+	 * (a new podcast).
+	 */
+	public static function steps( $id ) {
+		return PodPub_Episodes::all( $id ) ? self::STEPS : array_values( array_diff( self::STEPS, array( 'episodes' ) ) );
+	}
+
+	/**
+	 * A new podcast: stored as a record only, in set-up, so nothing is written until Create podcast.
+	 *
+	 * @return int|WP_Error Podcast record id.
+	 */
+	public static function create_staged( $title ) {
+		$id = self::create( $title, true );
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		self::set_pending( $id, array( 'step' => 'details', 'visited' => array(), 'image_url' => '', 'art' => 'cover', 'episode_images' => array(), 'backup' => '', 'in_place' => false, 'new' => true ) );
+		return $id;
+	}
+
 	/** Mark a set-up step as done and move on to the next one. */
 	public static function visit( $id, $step ) {
-		$p = self::pending_raw( $id );
-		$i = array_search( $step, self::STEPS, true );
+		$p     = self::pending_raw( $id );
+		$steps = self::steps( $id );
+		$i     = array_search( $step, $steps, true );
 		if ( ! $p || false === $i ) {
 			return;
 		}
 		if ( ! in_array( $step, $p['visited'], true ) ) {
 			$p['visited'][] = $step;
 		}
-		$p['step'] = self::STEPS[ min( $i + 1, count( self::STEPS ) - 1 ) ];
+		$p['step'] = $steps[ min( $i + 1, count( $steps ) - 1 ) ];
 		self::set_pending( $id, $p );
 	}
 
 	/** May the owner open this step yet? Each step opens once the one before it is done. */
 	public static function step_open( $id, $step ) {
-		$p = self::pending_raw( $id );
-		$i = array_search( $step, self::STEPS, true );
+		$p     = self::pending_raw( $id );
+		$steps = self::steps( $id );
+		$i     = array_search( $step, $steps, true );
 		if ( ! $p || false === $i ) {
 			return false;
 		}
-		return 0 === $i || in_array( self::STEPS[ $i - 1 ], $p['visited'], true );
+		return 0 === $i || in_array( $steps[ $i - 1 ], $p['visited'], true );
 	}
 
 	public static function clear_pending( $id ) {

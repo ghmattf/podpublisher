@@ -12,7 +12,8 @@ $GLOBALS['posts'] = array( 5 => (object) array( 'ID' => 5, 'post_type' => 'podpu
 
 function wp_upload_dir() { global $tmp; return array( 'basedir' => $tmp . '/uploads', 'baseurl' => 'https://example.com/wp-content/uploads' ); }
 function wp_mkdir_p( $d ) { return is_dir( $d ) || mkdir( $d, 0755, true ); }
-function get_option( $k, $d = false ) { return isset( $GLOBALS['opts'][ $k ] ) ? $GLOBALS['opts'][ $k ] : $d; }
+function get_option( $k, $d = false ) { if ( 'default_category' === $k && ! isset( $GLOBALS['opts'][ $k ] ) ) { return 1; } return isset( $GLOBALS['opts'][ $k ] ) ? $GLOBALS['opts'][ $k ] : $d; }
+if ( ! function_exists( 'wp_json_encode' ) ) { function wp_json_encode( $v ) { return json_encode( $v ); } }
 function get_locale() { return 'en_AU'; }
 function wp_timezone() { return new DateTimeZone( 'Australia/Melbourne' ); }
 function get_post( $id ) { return isset( $GLOBALS['posts'][ $id ] ) ? $GLOBALS['posts'][ $id ] : null; }
@@ -28,7 +29,7 @@ function wp_date( $f, $t ) { return gmdate( $f, $t ); }
 function esc_html( $s ) { return htmlspecialchars( $s, ENT_QUOTES ); }
 function esc_url( $s ) { return $s; }
 function get_users( $a ) { return array( (object) array( 'ID' => 3, 'display_name' => 'Ann' ), (object) array( 'ID' => 4, 'display_name' => 'Bob' ) ); }
-function get_categories( $a ) { return array( (object) array( 'term_id' => 7, 'name' => 'News' ), (object) array( 'term_id' => 8, 'name' => 'Extra' ) ); }
+function get_categories( $a ) { return array( (object) array( 'term_id' => 1, 'name' => 'Uncategorized', 'slug' => 'uncategorized' ), (object) array( 'term_id' => 7, 'name' => 'News', 'slug' => 'news' ), (object) array( 'term_id' => 8, 'name' => 'Extra', 'slug' => 'extra' ) ); }
 function current_user_can( $c ) { return ! in_array( $c, $GLOBALS['deny'], true ); }
 $GLOBALS['deny'] = array(); $GLOBALS['trashed'] = array();
 function wp_delete_post( $id ) { unset( $GLOBALS['posts'][ $id ], $GLOBALS['meta'][ $id ] ); }
@@ -183,14 +184,24 @@ $r = PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page
 $pages = wp_posts( 'page' );
 check( 'page: made when asked', $r['errors'] === array() && count( $pages ) === 1 && $pages[0]->post_title === 'My Show' && PodPub_Posts::settings( 5 )['page_id'] === (int) $pages[0]->ID );
 $c = $pages[0]->post_content;
-check( 'page: description and the episode that has a post', false !== strpos( $c, 'About the show' ) && false !== strpos( $c, 'First one' ) );
-check( 'page: only episodes that have a post are listed, and they are linked', false !== strpos( $c, '<a href="https://example.com/?p=' . PodPub_Posts::post_for( $e1 ) . '">Episode One</a>' ) && false === strpos( $c, 'Two' ) );
+check( 'page: description and a Latest Posts block, no list of episodes', false !== strpos( $c, 'About the show' ) && false !== strpos( $c, '<!-- wp:latest-posts ' ) && false === strpos( $c, 'podpub-episodes' ) && false === strpos( $c, 'Episode One' ) );
+preg_match( '/<!-- wp:latest-posts (\{.*\}) \/-->/', $c, $bm ); $battr = isset( $bm[1] ) ? json_decode( $bm[1], true ) : array();
+check( 'page: the block is newest first, filtered by a category (the site default when none is chosen)', isset( $battr['categories'][0]['id'] ) && 1 === $battr['categories'][0]['id'] && 'desc' === $battr['order'] && 'date' === $battr['orderBy'] );
+check( 'page: with no category chosen the block filters by the site default category', false !== strpos( PodPub_Posts::latest_posts_block( 6 ), '"categories":[{"id":1,"name":"Uncategorized"' ) );
+PodPub_Posts::save_settings( 6, array( 'enabled' => 1, 'categories' => array( 7, 8 ) ) );
+check( 'page: with categories chosen the block filters by those', false !== strpos( PodPub_Posts::latest_posts_block( 6 ), '"categories":[{"id":7,"name":"News","slug":"news"},{"id":8,"name":"Extra","slug":"extra"}]' ) );
+check( 'page: the text has its shortcode brackets neutralised but the block keeps its own', 0 === preg_match( '/\[caption/', PodPub_Posts::page_content( 5 ) ) && false !== strpos( PodPub_Posts::page_content( 5 ), '"categories":[' ) );
+PodPub_Posts::save_settings( 6, array( 'enabled' => 1 ) );
 PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1 ) );
-check( 'page: saving again updates, never duplicates', count( wp_posts( 'page' ) ) === 1 );
+check( 'page: saving again never duplicates', count( wp_posts( 'page' ) ) === 1 );
 PodPub_Episodes::save( 5, $e2, array_merge( $ep, array( 'title' => 'Two <b>&</b>', 'explicit' => 'no', 'published' => '2026-02-15T09:30', 'wp_post' => 'yes' ) ) );
 check( 'page: an episode save does not touch the page', false === strpos( $GLOBALS['posts'][ $pages[0]->ID ]->post_content, 'Two' ) );
 PodPub_Posts::sync_page( 5 );
-check( 'page: updated on request, newest first, titles escaped', ( false !== strpos( $GLOBALS['posts'][ $pages[0]->ID ]->post_content, 'Two &lt;b&gt;&amp;&lt;/b&gt;' ) || false !== strpos( $GLOBALS['posts'][ $pages[0]->ID ]->post_content, 'Two &amp;' ) ) && strpos( $GLOBALS['posts'][ $pages[0]->ID ]->post_content, 'Two' ) < strpos( $GLOBALS['posts'][ $pages[0]->ID ]->post_content, 'Episode One' ) );
+check( 'page: made once, never changed by the plugin afterwards', $GLOBALS['posts'][ $pages[0]->ID ]->post_content === $c );
+$GLOBALS['posts'][ $pages[0]->ID ]->post_content = 'My own edits';
+PodPub_Posts::sync_page( 5, true );
+PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1 ) );
+check( 'page: the owner\'s edits are kept', 'My own edits' === $GLOBALS['posts'][ $pages[0]->ID ]->post_content );
 $GLOBALS['deny'] = array( 'publish_pages' );
 PodPub_Posts::save_settings( 6, array( 'page' => 1 ) );
 check( 'page: without publish_pages, refused', count( wp_posts( 'page' ) ) === 1 );
@@ -205,7 +216,7 @@ $pid1 = PodPub_Posts::post_for( $e1 );
 PodPub_Episodes::delete( 5, $e2, false );
 check( 'delete episode without the post question ticked leaves posts alone', $GLOBALS['trashed'] === array() );
 PodPub_Posts::sync_page( 5 );
-check( 'delete: after the page is updated it no longer lists the deleted episode', false === strpos( $GLOBALS['posts'][ $pages[0]->ID ]->post_content, 'Two' ) );
+check( 'delete: the page is left as it is', 'My own edits' === $GLOBALS['posts'][ $pages[0]->ID ]->post_content );
 PodPub_Episodes::delete( 5, $e1, true );
 check( 'delete episode with the box ticked trashes its post (not a permanent delete)', in_array( $pid1, $GLOBALS['trashed'], true ) && isset( $GLOBALS['posts'][ $pid1 ] ) );
 
