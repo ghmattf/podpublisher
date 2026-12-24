@@ -283,8 +283,8 @@ class PodPub_Posts {
 			return array();
 		}
 		$exists = self::page_exists( $s['page_id'] );
-		if ( ! $exists && ! $create ) {
-			return array();
+		if ( $exists || ! $create ) {
+			return array(); // The page is made once. After that the owner's edits are theirs: it is never changed here.
 		}
 		$feed = PodPub_Feeds::get( $podcast_id );
 		if ( ! $feed ) {
@@ -294,19 +294,14 @@ class PodPub_Posts {
 			'post_type'    => 'page',
 			'post_status'  => 'publish',
 			'post_title'   => $feed->post_title,
-			'post_content' => self::neutralise_shortcodes( self::page_content( $podcast_id ) ),
+			'post_content' => self::page_content( $podcast_id ), // Already made safe: the shortcode brackets are neutralised in the text, not in the block.
 		);
-		if ( $exists ) {
-			$args['ID'] = $s['page_id'];
-			$id         = wp_update_post( $args, true );
-		} else {
-			if ( ! current_user_can( 'publish_pages' ) ) {
-				return array( 'You are not allowed to publish pages, so the podcast page was not created.' );
-			}
-			$id = wp_insert_post( $args, true );
+		if ( ! current_user_can( 'publish_pages' ) ) {
+			return array( 'You are not allowed to publish pages, so the podcast page was not created.' );
 		}
+		$id = wp_insert_post( $args, true );
 		if ( is_wp_error( $id ) || ! $id ) {
-			return array( 'The podcast page could not be ' . ( $exists ? 'updated' : 'created' ) . '.' );
+			return array( 'The podcast page could not be created.' );
 		}
 		if ( (int) $id !== $s['page_id'] ) {
 			$s['page_id'] = (int) $id;
@@ -349,7 +344,43 @@ class PodPub_Posts {
 	}
 
 	/**
-	 * The page's content: show art and description, then the published episodes, newest first.
+	 * A Latest Posts block showing the podcast's episode posts, newest first, filtered by the category
+	 * the episode posts are put in: the categories chosen on the WordPress posts tab, or the site's
+	 * default category when none are chosen (where WordPress puts a post that has no category).
+	 */
+	public static function latest_posts_block( $podcast_id ) {
+		$ids = self::settings( $podcast_id )['categories'];
+		if ( ! $ids && function_exists( 'get_option' ) ) {
+			$def = (int) get_option( 'default_category' );
+			$ids = $def ? array( $def ) : array();
+		}
+		$cats = array();
+		foreach ( self::categories() as $c ) {
+			if ( in_array( (int) $c->term_id, $ids, true ) ) {
+				$cats[] = array( 'id' => (int) $c->term_id, 'name' => (string) $c->name, 'slug' => isset( $c->slug ) ? (string) $c->slug : '' );
+			}
+		}
+		if ( ! $cats && $ids ) {
+			foreach ( $ids as $i ) {
+				$cats[] = array( 'id' => (int) $i );
+			}
+		}
+		$attrs = array(
+			'postsToShow'        => 10,
+			'displayPostContent' => true,
+			'excerptLength'      => 40,
+			'displayPostDate'    => true,
+			'order'              => 'desc',
+			'orderBy'            => 'date',
+		);
+		if ( $cats ) {
+			$attrs = array_merge( array( 'categories' => $cats ), $attrs );
+		}
+		return '<!-- wp:latest-posts ' . wp_json_encode( $attrs ) . ' /-->';
+	}
+
+	/**
+	 * The page's content: show art and description, then a Latest Posts block of the episode posts.
 	 * Everything is escaped.
 	 */
 	public static function page_content( $podcast_id ) {
@@ -364,30 +395,7 @@ class PodPub_Posts {
 		} elseif ( '' !== trim( $d['description'] ) ) {
 			$h .= '<p>' . esc_html( $d['description'] ) . '</p>' . "\n";
 		}
-		$rows = array();
-		foreach ( PodPub_Episodes::all( $podcast_id ) as $ep ) {
-			$e = PodPub_Episodes::details( $ep->ID );
-			if ( 'published' !== $e['status'] || $e['published'] > time() ) {
-				continue;
-			}
-			$url = self::post_url( $ep->ID );
-			if ( '' === $url ) { // Only episodes that have a WordPress post are listed.
-				continue;
-			}
-			$rows[] = array( 'when' => (int) $e['published'], 'title' => $ep->post_title, 'desc' => $e['description'], 'url' => $url );
-		}
-		usort( $rows, function ( $a, $b ) { return $b['when'] <=> $a['when']; } );
-		if ( $rows ) {
-			$h .= '<ul class="podpub-episodes">' . "\n";
-			foreach ( $rows as $r ) {
-				$t  = esc_html( $r['title'] );
-				$t  = '' !== $r['url'] ? '<a href="' . esc_url( $r['url'] ) . '">' . $t . '</a>' : $t;
-				$dt = function_exists( 'wp_date' ) ? wp_date( 'j F Y', $r['when'] ) : gmdate( 'j F Y', $r['when'] );
-				$h .= '<li><strong>' . $t . '</strong> <em>' . esc_html( $dt ) . '</em><br>' . esc_html( $r['desc'] ) . '</li>' . "\n";
-			}
-			$h .= '</ul>';
-		}
-		return $h;
+		return self::neutralise_shortcodes( $h ) . self::latest_posts_block( $podcast_id ); // The block's own brackets must stay.
 	}
 
 	/**
