@@ -27,3 +27,7 @@ Wording is the owner's. Completed items are removed from this list (the history 
 59. Adopt set-up, Review episodes (view only): the episode number is missing. The number from the feed (`itunes:episode`, or the one found in the title) is not shown in the view-only list or episode. Check what the import reads for the example feed and show it. Seen with the owner's example feed.
 
 60. Automatic smaller copies of animated GIFs for episode and show pictures. Today no smaller copies are made for a GIF. Make a smaller copy that stays animated (or, if that cannot be done, a still JPEG/PNG), so apps get a size they can use. Needs a check of what the server's image library (GD / Imagick) can do.
+
+## New (2026-12-26)
+
+61. Plan out the full implementation of importing VTS and chapters from TSK and give me an overview. (Plan written in docs/PLANS.md, not built; delete this entry once the owner has agreed or changed the plan and the build is done.)
