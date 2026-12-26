@@ -2,6 +2,15 @@
 
 Read this first, then `docs/DECISIONS.md`, `docs/TODO.md` (what the owner has asked for) and `docs/PLANS.md` (planned work, with the context needed to build it). Together they are the full context a new agent or chat needs. Also check for open pull requests: newer plans or work may not be on `main` yet.
 
+## Before starting any work (owner, 2026-12-26)
+Do this first, for planning, documentation and code alike:
+1. `git fetch --prune origin`
+2. Open pull requests: `gh api "repos/ghmattf/podpublisher/pulls?state=open" --jq '.[] | "#\(.number) \(.head.ref) \(.title)"'`
+3. Unmerged branches: `git branch -r --no-merged origin/main` (needs full history; in a shallow clone run `git fetch --unshallow origin` once)
+4. Tell the owner what you found, or that there is nothing unmerged. If any of it touches the same work, TODO items or files, ask whether to continue from it, merge it first or leave it, before you change anything. Never merge or close it without the owner's say-so.
+
+If a check fails, say so; do not assume there is nothing.
+
 ## What this is
 A WordPress plugin to manage Podcasting 2.0 feeds and files. **Podcasting 2.0 comes first**: the target is Podcasting 2.0 apps and the podcast namespace. Apple Podcasts, Spotify and similar services are not Podcasting 2.0 compliant, so they are secondary accommodations (see rule 9). (Owner: refine this paragraph once the scope is decided, and record the scope in `docs/DECISIONS.md`.)
 
@@ -49,7 +58,7 @@ Run `tests/run-all.sh` before every commit. It lints every PHP file, checks that
 - Flag assumptions plainly instead of burying them.
 
 ## Working conventions for every agent
-- **Start** each task with one sentence saying what you are about to do. Use a task list for anything with several steps.
+- **Start** each task by checking for open pull requests and unmerged branches (see "Before starting any work"), then with one sentence saying what you are about to do. Use a task list for anything with several steps.
 - **Explain in plain English.** The owner is not a programmer: no unexplained jargon; say what a change means for them, and give the choice and your default when you ask a question.
 - **Record decisions.** Each change that decides something gets a numbered entry in `docs/DECISIONS.md` (with the version), including what you could not check (for example, spec pages you could not read). Update `docs/PLANS.md` when a plan changes.
 - **Commits.** Small commits with a clear message, on a branch (not straight to `main`), pushed to the same branch. End each commit message with the attribution lines the session gives you (the `Co-Authored-By` and `Claude-Session` lines).
