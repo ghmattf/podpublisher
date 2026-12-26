@@ -71,7 +71,7 @@ function add_action() {}
 class WP_Error { public $m; function __construct( $c, $m ) { $this->m = $m; } function get_error_message() { return $this->m; } }
 function is_wp_error( $x ) { return $x instanceof WP_Error; }
 
-foreach ( array( 'settings', 'storage', 'p20', 'images', 'geo', 'details', 'posts', 'chunks', 'episodes', 'feedxml', 'feeds', 'index', 'admin' ) as $c ) { require __DIR__ . "/../plugin/includes/class-podpub-$c.php"; }
+foreach ( array( 'settings', 'storage', 'p20', 'images', 'geo', 'details', 'posts', 'chunks', 'episodes', 'tsk', 'splits-import', 'feedxml', 'feeds', 'index', 'admin' ) as $c ) { require __DIR__ . "/../plugin/includes/class-podpub-$c.php"; }
 
 $fail = 0;
 function check( $name, $ok ) { global $fail; echo ( $ok ? 'ok   ' : 'FAIL ' ) . $name . "\n"; if ( ! $ok ) { $fail = 1; } }
@@ -158,7 +158,7 @@ $ae = PodPub_Episodes::save( 5, 0, array( 'title' => 'WithAudio', 'description' 
 $_GET['episode'] = (string) $ae['id'];
 $h = page( 5 );
 check( 'audio (episode with audio): Replace audio button, Open is a button, duration is plain text, no editable duration on the page', false !== strpos( $h, 'data-podpub-audio-open>Replace audio</button>' ) && preg_match( '#<a class="button button-small" href="[^"]*WithAudio\.mp3" target="_blank" rel="noopener">Open</a>#', $h ) && false !== strpos( $h, '<p class="podpub-audio-dur">Duration: 1:02:30</p>' ) && 0 === preg_match( '#<tr><th[^>]*><label for="ep_dur"#', $h ) );
-foreach ( array( 'image' => array( 'podpub_ep_image', 'podpub_ep[image_staged]' ), 'transcript' => array( 'podpub_transcript', 'podpub_ep[transcript_staged]' ), 'chapters' => array( 'podpub_chapters_file', 'podpub_ep[chapters_staged]' ), 'splits' => array( 'podpub_splits_file', 'podpub_ep[splits_staged]' ) ) as $k => $n ) {
+foreach ( array( 'image' => array( 'podpub_ep_image', 'podpub_ep[image_staged]' ), 'transcript' => array( 'podpub_transcript', 'podpub_ep[transcript_staged]' ), 'chapters' => array( 'podpub_chapters_file', 'podpub_ep[chapters_staged]' ) ) as $k => $n ) {
 	check( "chunked upload ($k): box, plain file input and hidden token on the episode page", false !== strpos( $h, 'data-podpub-chunk data-kind="' . $k . '"' ) && 1 === preg_match( '#<input type="file"[^>]*name="' . preg_quote( $n[0], '#' ) . '"#', $h ) && false !== strpos( $h, 'name="' . $n[1] . '" value=""' ) );
 }
 unset( $_GET['episode'] );
@@ -259,8 +259,18 @@ check( 'p20 form: block and podroll rows', false !== strpos( $h, 'name="podpub_p
 $_GET['episode'] = (string) $eid;
 $h = page( 5 );
 check( 'p20 on the episode form: same sections plus time splits, no block or podroll', false !== strpos( $h, '<summary>Funding' ) && false !== strpos( $h, '<summary>People' ) && false !== strpos( $h, 'Value time splits' ) && false !== strpos( $h, 'name="podpub_ep[timesplits][0][feed_guid]"' ) && false === strpos( $h, '<summary>Block' ) && false === strpos( $h, '<summary>Podroll' ) );
-check( 'p20 on the episode form: the time splits import box (paste or file, replace or add) is there', false !== strpos( $h, 'name="podpub_ep[splits_import]"' ) && false !== strpos( $h, 'name="podpub_splits_file"' ) && false !== strpos( $h, 'name="podpub_ep[splits_mode]"' ) && false !== strpos( $h, 'Import time splits' ) );
+check( 'p20 on the episode form: the time splits import has a source list, an Import button, replace or add and a file picker', false !== strpos( $h, '<option value="code">Code</option><option value="tsk">TheSplitKit</option><option value="file">File upload</option>' ) && false !== strpos( $h, 'data-podpub-import-go>Import</button>' ) && false !== strpos( $h, 'name="podpub_ep[splits_mode]"' ) && false !== strpos( $h, 'data-podpub-import-file' ) && false !== strpos( $h, 'name="podpub_ep[splits_import]"' ) );
+check( 'p20 on the episode form: only the chosen import source is shown at first', false !== strpos( $h, 'data-podpub-import-for="tsk" hidden' ) && false !== strpos( $h, 'data-podpub-import-for="file" hidden' ) && false === strpos( $h, 'data-podpub-import-for="code" hidden' ) );
 check( 'p20 on the episode form: is part of the episode form, using its own field names', false !== strpos( $h, 'name="podpub_ep[funding][0][url]"' ) && false !== strpos( $h, 'name="podpub_ep[value_suggested]"' ) && false !== strpos( $h, 'Leave this empty to use the podcast' ) );
+function import_splits( $post ) { $old = $_POST; $_POST = $post; try { PodPub_Admin::handle_import_splits(); $r = null; } catch ( Stop $e ) { $r = $e->p; } $_POST = $old; return $r; }
+$r = import_splits( array( 'source' => 'code', 'text' => '<podcast:valueTimeSplit startTime="10" duration="20"><podcast:remoteItem feedGuid="917393e3-1b1e-5cef-ace4-edaa54e1f810" itemGuid="x"/></podcast:valueTimeSplit>' ) );
+check( 'import button: pasted code comes back as list rows', true === $r['success'] && 1 === count( $r['data']['rows'] ) && '917393e3-1b1e-5cef-ace4-edaa54e1f810' === $r['data']['rows'][0]['feed_guid'] );
+$r = import_splits( array( 'source' => 'tsk', 'text' => 'not a link' ) );
+check( 'import button: TheSplitKit with something that is not an event link is an error', false === $r['success'] && ! empty( $r['data']['errors'] ) );
+$GLOBALS['can'] = false;
+$r = import_splits( array( 'source' => 'code', 'text' => 'x' ) );
+check( 'import button: refused without permission', false === $r['success'] && 403 === $r['code'] );
+unset( $GLOBALS['can'] );
 
 // After an error the Podcasting 2.0 form is refilled with what was typed.
 unset( $_GET['episode'] );
