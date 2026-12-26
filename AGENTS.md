@@ -4,7 +4,7 @@ Read this first, then `docs/DECISIONS.md`, `docs/TODO.md` (what the owner has as
 
 ## Before starting any work (owner, 2026-12-26)
 Do this first, for planning, documentation and code alike:
-1. `git fetch --prune origin`
+1. `git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'` (name all branches: a shallow or single-branch clone otherwise fetches only `main` and misses unmerged ones)
 2. Open pull requests: `gh api "repos/ghmattf/podpublisher/pulls?state=open" --jq '.[] | "#\(.number) \(.head.ref) \(.title)"'`
 3. Unmerged branches: `git branch -r --no-merged origin/main` (needs full history; in a shallow clone run `git fetch --unshallow origin` once)
 4. Tell the owner what you found, or that there is nothing unmerged. If any of it touches the same work, TODO items or files, ask whether to continue from it, merge it first or leave it, before you change anything. Never merge or close it without the owner's say-so.

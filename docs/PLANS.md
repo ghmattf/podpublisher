@@ -22,6 +22,30 @@ There are other alternatives, but TSK is the most important. Build and check TSK
 ### Gate: check real data first (owner, 2026-12-26)
 Before the TSK import is built, check the plan against a real saved `getblocks` reply (and one from each clone to be supported). Get it by opening `https://api.thesplitkit.com/api/sk/getblocks?guid=<event guid>` in a browser, saving the page and giving the file to the session. Check: field names, empty values, durations, start times, recipient types, default block. Do not commit a real reply to the repo without the owner's agreement (it holds payment addresses).
 
+### Data check 1: one real TSK event (2026-12-26)
+Owner supplied the `getblocks` reply for event `d6888f47-9255-4019-9ba1-35fdc1072378` (not committed: it holds payment addresses).
+- Shape: `{status, blocks, settings}`. 7 blocks: the default (`type` `chapters`, no start, duration, feed GUID or recipients) and 6 `music` blocks, each with `startTime`, `duration` (decimals), `feedGuid`, `itemGuid`, `feedUrl`, `settings.split` 95 and a copy of the song's recipients. No overlaps.
+- Event settings: `broadcastMode` `edit`, `editEnclosure` (address of the episode audio), `splits` 95 (plural, unlike the block's `split`), `podcast.autoSwitch`. No `includeDefault`.
+- All 6 splits point to another feed, so this event needs only step 3 (not step 1).
+- Recipients in the copies: keysend with and without `customKey`, Lightning address, `fee` true entries (shares then add to more than 100), and the same node address repeated with different `customValue` (never merge by address).
+- Chapters: default block has title and picture; its link is the placeholder with no address.
+- Inference, not verified: in `edit` mode times are positions in `editEnclosure`, so no offset is needed when the episode uses that same file.
+- Idea, not agreed: warn when the episode's audio differs from `editEnclosure`.
+- Not covered: a direct-recipient block, a block without duration, live mode, clones.
+
+The six splits in that event (exact seconds, then as PodPublisher's whole seconds). Each is 95% to the song's feed. Usable as expected values in tests:
+
+| Song | `startTime` / `duration` | Whole seconds | Clock |
+|---|---|---|---|
+| Love Like Yours | 1132.643 / 227.213 | 1133 / 227 | 18:53, 3:47 long |
+| So Far Away | 2196.431 / 201.096 | 2196 / 201 | 36:36, 3:21 long |
+| So Far Away (early version) | 2726.622 / 192.522 | 2727 / 193 | 45:27, 3:13 long |
+| Don't Forget Me | 3639.747 / 257.04 | 3640 / 257 | 1:00:40, 4:17 long |
+| Safe | 4468.804 / 234.744 | 4469 / 235 | 1:14:29, 3:55 long |
+| Sing For You | 5667.143 / 198.528 | 5667 / 199 | 1:34:27, 3:19 long |
+
+Until the import is built, such splits can be added by hand or with the existing time split paste import.
+
 ### What is known (from source code and web pages, not tested live)
 - TSK: `GET /api/sk/getblocks?guid=` returns `{ blocks, settings }`; not a documented public API.
 - TSK "Download Chapters" saves a chapters JSON file. PodPublisher already takes `chapters.json` uploads, but refuses the file if a chapter has no title (TSK can write an empty one). Times are rounded to whole seconds.
