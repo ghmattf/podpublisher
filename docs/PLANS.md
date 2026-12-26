@@ -33,6 +33,19 @@ Owner supplied the `getblocks` reply for event `d6888f47-9255-4019-9ba1-35fdc107
 - Idea, not agreed: warn when the episode's audio differs from `editEnclosure`.
 - Not covered: a direct-recipient block, a block without duration, live mode, clones.
 
+The six splits in that event (exact seconds, then as PodPublisher's whole seconds). Each is 95% to the song's feed. Usable as expected values in tests:
+
+| Song | `startTime` / `duration` | Whole seconds | Clock |
+|---|---|---|---|
+| Love Like Yours | 1132.643 / 227.213 | 1133 / 227 | 18:53, 3:47 long |
+| So Far Away | 2196.431 / 201.096 | 2196 / 201 | 36:36, 3:21 long |
+| So Far Away (early version) | 2726.622 / 192.522 | 2727 / 193 | 45:27, 3:13 long |
+| Don't Forget Me | 3639.747 / 257.04 | 3640 / 257 | 1:00:40, 4:17 long |
+| Safe | 4468.804 / 234.744 | 4469 / 235 | 1:14:29, 3:55 long |
+| Sing For You | 5667.143 / 198.528 | 5667 / 199 | 1:34:27, 3:19 long |
+
+Until the import is built, such splits can be added by hand or with the existing time split paste import.
+
 ### What is known (from source code and web pages, not tested live)
 - TSK: `GET /api/sk/getblocks?guid=` returns `{ blocks, settings }`; not a documented public API.
 - TSK "Download Chapters" saves a chapters JSON file. PodPublisher already takes `chapters.json` uploads, but refuses the file if a chapter has no title (TSK can write an empty one). Times are rounded to whole seconds.
