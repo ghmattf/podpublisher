@@ -16,6 +16,9 @@ Not agreed or scheduled. Notes so far:
 
 Not built. The owner said: still planning only.
 
+### Priority (owner, 2026-12-26)
+There are other alternatives, but TSK is the most important. Build and check TSK first; add a clone only once there is a sample from it. File import and the server list stay in the plan so others can be used.
+
 ### Gate: check real data first (owner, 2026-12-26)
 Before the TSK import is built, check the plan against a real saved `getblocks` reply (and one from each clone to be supported). Get it by opening `https://api.thesplitkit.com/api/sk/getblocks?guid=<event guid>` in a browser, saving the page and giving the file to the session. Check: field names, empty values, durations, start times, recipient types, default block. Do not commit a real reply to the repo without the owner's agreement (it holds payment addresses).
 
@@ -52,5 +55,4 @@ Import keeps keysend (node) recipients as adoption does (decision 105): address,
 Live updates, signing in to TSK or a clone, sending anything to them, each song's own chapters file.
 
 ### Open questions
-1. Which clones besides tsk.sirlibre.com?
-2. Ask TSK's developer (Steven Bell) and Sir Libre whether these addresses may be relied on (default: yes, before release).
+1. Ask TSK's developer (Steven Bell) and Sir Libre whether these addresses may be relied on (default: yes, before release).
