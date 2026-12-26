@@ -43,5 +43,3 @@ Details are in docs/PLANS.md. Owner: planning only for now, no implementation un
 65. Import chapters from TSK (same ways in as TODO 64).
 
 66. Before releasing the import: ask TSK's developer (Steven Bell) and Sir Libre whether their data addresses may be relied on (suggested by the session, the owner has not answered).
-
-68. Add a note that the old branches have already been implemented ("Go with option 1": one list in AGENTS.md, merged to main).
