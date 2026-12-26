@@ -14,7 +14,7 @@ Not agreed or scheduled. Notes so far:
 
 ## Import time splits and chapters from The Split Kit and its clones (TODO 61, planned 2026-12-26)
 
-Not built. The owner said: still planning only.
+Building started 2026-12-26. Done: time split import by event link or saved file (0.35.0, decision 122; `class-podpub-tsk.php`, `tests/test_tsk.php`); Import button and source list (0.35.1, decision 123). Left: TODO 62 to 66. The version numbers in the steps below are out of date; use the next free minor version.
 
 ### Priority (owner, 2026-12-26)
 There are other alternatives, but TSK is the most important. Build and check TSK first; add a clone only once there is a sample from it. File import and the server list stay in the plan so others can be used.
@@ -103,3 +103,24 @@ Sovereign Feeds importer (github.com/thebells1111/sovereign-feeds): `src/lib/Tag
 The Podcast namespace allows a `valueTimeSplit` to hold either `valueRecipient` tags or one `remoteItem`.
 
 Sessions so far could not reach `api.thesplitkit.com` (network settings), so real data has to come from the owner.
+
+## Live episodes like sovereignfeeds.com (TODO 74, researched 2026-12-26, nothing built)
+
+Owner: "what is required to add the feature for a live episode the same as sovereignfeeds.com?" then "save this documentation about live episodes". Compared with the Sovereign Feeds source (commit b04ed37, 2026-05-02).
+
+**PodPublisher already has** (Episodes tab, `PodPub_P20::live()`, `write_channel()`, the Live episodes box in `class-podpub-admin.php`, adoption in `class-podpub-adopt.php`): several `podcast:liveItem`s with title, status (pending, live, ended), start, optional end, stream address and type, and an optional link (`podcast:contentLink`). Each is written with a guid, an `enclosure` (length 0) and nothing else.
+
+**Missing**
+
+1. Live value link: `<podcast:liveValue uri="https://curiohoster.com/event?event_id=<event guid>" protocol="socket.io"/>`, one field per live episode. It lets The Split Kit change who is paid during the show. Source: Sovereign Feeds `Tags/LiveValue/`, The Split Kit `lib/Share/Share.svelte`. Not confirmed in the namespace specification; adoption should read it too.
+2. Podping: tell apps the show is live or finished (`https://podping.cloud/?url=<feed>&reason=live|liveEnd|update`, headers `Authorization: <token>` and a `User-Agent`; see Sovereign Feeds `routes/api/podping/+server.js`). Write the feed first, then send, because apps re-read the feed to confirm the status. The owner needs their own token; how to get one is not yet confirmed. Keep the token out of the repo. Podping was "not decided" before (DECISIONS, chunk F).
+3. A `podcast:value` block per live episode (reuse the existing payment form and writer).
+4. `podcast:chat`: server, protocol (irc by default), optional accountId, space, embedUrl.
+5. Episode details: description, picture, people (reuse the episode fields).
+
+**Fix with this work:** the live guid is made from the podcast guid and the title, so renaming makes apps see a new episode. Make it once and store it; keep the current value for existing live episodes and the original guid when adopting a feed.
+
+**Not needed:** a streaming server (the plugin only publishes the stream address) and live time splits (The Split Kit sends those to apps; the import of TODO 64 brings them into the finished episode).
+
+**Suggested order** (not yet agreed by the owner): guid fix and live value link; Podping; value block, chat and details.
+

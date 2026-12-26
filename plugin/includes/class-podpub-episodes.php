@@ -819,7 +819,7 @@ class PodPub_Episodes {
 			}
 		}
 		if ( '' !== $stext && ! $out['errors'] ) {
-			$srows = PodPub_SplitsImport::parse( $stext, $out['errors'], $out['warnings'] );
+			$srows = PodPub_SplitsImport::parse( $stext, $out['errors'], $out['warnings'], isset( $input['splits_offset'] ) && is_string( $input['splits_offset'] ) ? $input['splits_offset'] : '' );
 			if ( ! $out['errors'] ) {
 				$keep = isset( $input['splits_mode'] ) && 'add' === $input['splits_mode'] && isset( $input['timesplits'] ) && is_array( $input['timesplits'] ) ? array_values( $input['timesplits'] ) : array();
 				$input['timesplits'] = array_merge( $keep, $srows );

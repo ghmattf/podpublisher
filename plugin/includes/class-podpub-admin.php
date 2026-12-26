@@ -33,6 +33,7 @@ class PodPub_Admin {
 		add_action( 'admin_post_podpub_adopt_confirm', array( __CLASS__, 'handle_adopt_confirm' ) );
 		add_action( 'admin_post_podpub_create_podcast', array( __CLASS__, 'handle_create_podcast' ) );
 		add_action( 'wp_ajax_podpub_chunk', array( __CLASS__, 'handle_chunk' ) );
+		add_action( 'wp_ajax_podpub_import_splits', array( __CLASS__, 'handle_import_splits' ) );
 		add_action( 'wp_ajax_podpub_geo_search', array( __CLASS__, 'handle_geo_search' ) );
 	}
 
@@ -642,6 +643,8 @@ class PodPub_Admin {
 .podpub-audio-info p{margin:4px 0}
 .podpub-audio-pending{color:var(--pp-good,#0a6b2d);font-weight:600}
 .podpub-chunk-status{margin:4px 0}
+[data-podpub-import] [hidden]{display:none!important}
+.podpub-import-error{color:#b32d2e}
 textarea[data-podpub-desc][hidden],p[data-podpub-descnote][hidden]{display:none!important}
 .podpub-chunk-prev{display:block;max-width:160px;max-height:160px;height:auto;margin:6px 0;border:1px solid var(--pp-border);border-radius:4px}
 .podpub-chunk-status.podpub-bad{color:var(--pp-bad)}
@@ -685,6 +688,8 @@ var list=document.createElement("div"),bar=document.createElement("p"),note=docu
 list.className="podpub-items";bar.className="podpub-itembar";note.className="description";
 addBtn.type="button";addBtn.className="button";addBtn.textContent=addText;bar.appendChild(addBtn);
 note.textContent="Changes to this list are kept when you press the Save button below.";
+root.addEventListener("podpub-fill",function(ev){var d=ev.detail;if(d.replace)rows().forEach(clear);var used=rows().filter(function(r){return !isEmpty(r);}).length;
+d.rows.forEach(function(item){if(used>=max){d.over++;return;}var row=freeRow();for(var i=0;i<heads.length;i++){var v=item[keyOf(i)];if(v!==undefined)ctl(row,i).value=v;}used++;d.added++;});render();});
 root.appendChild(list);root.appendChild(bar);root.appendChild(note);
 function T(e,t,c){var n=document.createElement(e);if(t)n.textContent=t;if(c)n.className=c;return n;}
 function rows(){return [].slice.call(tbody.querySelectorAll("tr"));}
@@ -768,6 +773,37 @@ go.addEventListener("click",run);q.addEventListener("keydown",function(e){if(e.k
 return b;}
 addBtn.addEventListener("click",function(){openDialog(null);});
 render();
+});
+document.querySelectorAll("[data-podpub-import]").forEach(function(box){
+function q(s){return box.querySelector(s);}
+var type=q("[data-podpub-import-type]"),go=q("[data-podpub-import-go]"),msg=q("[data-podpub-import-msg]"),code=q("textarea"),link=q("[data-podpub-import-link]"),file=q("[data-podpub-import-file]"),offset=q("[data-podpub-import-offset]");
+var list=box.parentNode.querySelector('[data-podpub-list][data-noun="time split"]');
+function show(){[].forEach.call(box.querySelectorAll("[data-podpub-import-for]"),function(e){var on=e.getAttribute("data-podpub-import-for").split(" ").indexOf(type.value)>=0;e.hidden=!on;[].forEach.call(e.querySelectorAll("input,textarea"),function(c){c.disabled=!on;});});msg.textContent="";}
+function say(lines,cls){lines.forEach(function(t){var p=document.createElement("p");p.textContent=t;p.className=cls;msg.appendChild(p);});}
+function run(text,source){
+msg.textContent="";
+if(!text.trim()){say([source==="tsk"?"Enter your event link first.":"There is nothing to import."],"podpub-import-error");return;}
+var d=new FormData();d.append("action","podpub_import_splits");d.append("nonce",box.getAttribute("data-nonce"));d.append("source",source);d.append("text",text);d.append("offset",source==="code"?"":offset.value);
+go.disabled=true;say(["Importing..."],"description");
+fetch(box.getAttribute("data-url"),{method:"POST",body:d,credentials:"same-origin"}).then(function(r){return r.json();}).then(function(r){
+msg.textContent="";var data=r.data||{};
+if(!r.success){say(data.errors||["The import failed."],"podpub-import-error");say(data.warnings||[],"description");return;}
+if(!list){say(["The list could not be updated."],"podpub-import-error");return;}
+var res={rows:data.rows,replace:q("[data-podpub-import-mode]").value!=="add",added:0,over:0};
+list.dispatchEvent(new CustomEvent("podpub-fill",{detail:res}));
+if(source==="code")code.value="";
+say([res.added+" time split(s) added to the list. Save the episode to keep them."],"description");
+if(res.over)say([res.over+" did not fit: the list is full."],"podpub-import-error");
+say(data.warnings||[],"podpub-import-error");
+}).catch(function(){msg.textContent="";say(["The import failed. Reload the page and try again."],"podpub-import-error");}).then(function(){go.disabled=false;});
+}
+type.addEventListener("change",show);
+go.addEventListener("click",function(){if(type.value==="tsk")run(link.value,"tsk");else run(code.value,"code");});
+link.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();go.click();}});
+file.addEventListener("change",function(){var f=file.files[0];if(!f)return;msg.textContent="";
+if(f.size>1048576){say(["That file is over 1 MB."],"podpub-import-error");file.value="";return;}
+var rd=new FileReader();rd.onload=function(){file.value="";run(String(rd.result),"file");};rd.readAsText(f);});
+show();
 });
 document.querySelectorAll("[data-podpub-chunk]").forEach(function(box){
 var inp=box.querySelector("input[type=file]"),go=box.querySelector(".podpub-chunk-go"),live=box.querySelector(".podpub-chunk-live"),bar=live&&live.querySelector("progress"),st=live&&live.querySelector(".podpub-chunk-status"),hid=box.querySelector("input[type=hidden]");
@@ -1112,6 +1148,48 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 	}
 
 	/**
+	 * The time split import box: pick a source, press Import (a chosen file imports at once)
+	 * and the splits appear in the list above. Only the pasted-code box is also read on Save.
+	 */
+	private static function render_splits_import( $prefix, $in ) {
+		$text = isset( $in['splits_import'] ) && is_string( $in['splits_import'] ) ? $in['splits_import'] : '';
+		echo '<div data-podpub-import data-url="' . esc_url( admin_url( 'admin-ajax.php' ) ) . '" data-nonce="' . esc_attr( wp_create_nonce( 'podpub_splits' ) ) . '">';
+		echo '<h4>Import time splits</h4><p><label>Import from: <select data-podpub-import-type><option value="code">Code</option><option value="tsk">TheSplitKit</option><option value="file">File upload</option></select></label> &nbsp; <label>Imported splits: <select name="' . esc_attr( $prefix ) . '[splits_mode]" data-podpub-import-mode><option value="replace">replace the time splits above</option><option value="add">add to the time splits above</option></select></label></p>';
+		echo '<div data-podpub-import-for="code"><p class="description">Paste <code>&lt;podcast:valueTimeSplit&gt;</code> tags, a whole value block, JSON, or lines separated by commas, tabs, semicolons or spaces (start, length, feed GUID, episode GUID, remote start, percentage, feed address).</p><p><textarea name="' . esc_attr( $prefix ) . '[splits_import]" rows="6" class="large-text code" aria-label="Time splits code">' . esc_textarea( $text ) . '</textarea></p></div>';
+		echo '<div data-podpub-import-for="tsk" hidden><p><label>Event link or event GUID from The Split Kit<br><input type="text" class="large-text code" data-podpub-import-link placeholder="https://www.thesplitkit.com/live/..."></label></p></div>';
+		echo '<div data-podpub-import-for="file" hidden><p><label>Choose a file to import it (saved Split Kit data, .xml, .json, .csv or .txt, up to 1 MB)<br><input type="file" data-podpub-import-file accept=".txt,.xml,.csv,.tsv,.json,text/plain,text/xml,application/json"></label></p></div>';
+		echo '<div data-podpub-import-for="tsk file" hidden><p><label>Time offset for The Split Kit data (optional): <input type="text" class="small-text" name="' . esc_attr( $prefix ) . '[splits_offset]" data-podpub-import-offset placeholder="0"></label> <span class="description">Added to every start, for example 45 or -1:05.</span></p></div>';
+		echo '<p data-podpub-import-for="code tsk"><button type="button" class="button" data-podpub-import-go>Import</button></p>';
+		echo '<div role="status" data-podpub-import-msg></div>';
+		echo '<p class="description">Imported splits appear in the list above. Save the episode to keep them.</p></div>';
+	}
+
+	/** Read time splits for the Import button and send them back as list rows. Nothing is saved. */
+	public static function handle_import_splits() {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_send_json_error( array( 'errors' => array( 'You do not have permission to do that.' ) ), 403 );
+		}
+		check_ajax_referer( 'podpub_splits', 'nonce' );
+		$post     = function ( $k ) {
+			return isset( $_POST[ $k ] ) && is_string( $_POST[ $k ] ) ? trim( wp_unslash( $_POST[ $k ] ) ) : ''; // phpcs:ignore
+		};
+		$text     = $post( 'text' );
+		$errors   = array();
+		$warnings = array();
+		$rows     = array();
+		if ( 'tsk' === $post( 'source' ) && null === PodPub_TSK::link_guid( $text, $errors ) ) {
+			$errors[] = 'Time splits import: enter your event link or event GUID from The Split Kit.';
+		} else {
+			$errors = array();
+			$rows   = PodPub_SplitsImport::parse( $text, $errors, $warnings, $post( 'offset' ) );
+		}
+		if ( $errors ) {
+			wp_send_json_error( array( 'errors' => $errors, 'warnings' => $warnings ) );
+		}
+		wp_send_json_success( array( 'rows' => $rows, 'warnings' => $warnings ) );
+	}
+
+	/**
 	 * A file input that also offers an Upload button (script on): the file goes up in pieces with a progress bar,
 	 * separate from Save, and Save uses the finished upload. Without script it is an ordinary file input.
 	 *
@@ -1233,11 +1311,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 				array( 'key' => 'item_guid', 'label' => 'Other episode\'s GUID (optional)', 'type' => 'text', 'class' => 'regular-text code' ),
 				array( 'key' => 'feed_url', 'label' => 'Other feed address (optional)', 'type' => 'text', 'ph' => 'https://' ),
 			), PodPub_P20::MAX_SPLITS, array( 'noun' => 'time split', 'add' => 'Add time split', 'title' => 'start', 'none' => 'No time splits yet.' ) );
-			echo '<h4>Import time splits</h4><p class="description">Paste time splits here or upload a file. The usual input is ready-made <code>&lt;podcast:valueTimeSplit&gt;</code> tags copied from a feed, but a whole value block, JSON, or lines separated by commas, tabs, semicolons or spaces (start, length, feed GUID, episode GUID, remote start, percentage, feed address) also work, with or without a header row. Decimals of a second are rounded to whole seconds. Nothing is kept until you save.</p>';
-			echo '<p><textarea name="' . esc_attr( $prefix ) . '[splits_import]" rows="6" class="large-text code" placeholder="&lt;podcast:valueTimeSplit startTime=&quot;76.645988&quot; duration=&quot;270.916411&quot; remotePercentage=&quot;99&quot;&gt;&#10;  &lt;podcast:remoteItem feedGuid=&quot;...&quot; itemGuid=&quot;...&quot;/&gt;&#10;&lt;/podcast:valueTimeSplit&gt;">' . esc_textarea( isset( $in['splits_import'] ) && is_string( $in['splits_import'] ) ? $in['splits_import'] : '' ) . '</textarea></p>';
-			echo '<p>Or upload a file (.txt, .xml, .csv or .json, up to 1 MB): ';
-			self::render_chunk_input( 'splits', 'podpub_splits_file', $prefix . '[splits_staged]', '.txt,.xml,.csv,.tsv,.json,text/plain,text/xml,application/json', $v( 'splits_staged', '' ) );
-			echo ' &nbsp; <label>When saving: <select name="' . esc_attr( $prefix ) . '[splits_mode]"><option value="replace">replace the time splits above</option><option value="add">add to the time splits above</option></select></label></p>';
+			self::render_splits_import( $prefix, $in );
 		} else {
 			echo '<h3>Block</h3><p class="description">Ask podcast apps not to list this podcast. Choose yes to block, no to say it is not blocked. To block or allow just one service, enter its id.</p>';
 			self::render_rows( $prefix . '[block]', $rows( 'block', $d['block'] ), array(
@@ -1479,7 +1553,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		if ( function_exists( 'wp_editor' ) ) {
 			wp_editor( $notes_now, 'ep_notes', array(
 				'textarea_name'    => 'podpub_ep[show_notes]',
-				'textarea_rows'    => 12,
+				'textarea_rows'    => 24,
 				'media_buttons'    => false,
 				'drag_drop_upload' => false,
 				'tinymce'          => array(
@@ -1490,7 +1564,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 				'quicktags'        => array( 'buttons' => 'strong,em,link,ul,ol,li,block,hr,img,close' ),
 			) );
 		} else {
-			echo '<textarea id="ep_notes" name="podpub_ep[show_notes]" rows="8" class="large-text code">' . esc_textarea( $notes_now ) . '</textarea>';
+			echo '<textarea id="ep_notes" name="podpub_ep[show_notes]" rows="16" class="large-text code">' . esc_textarea( $notes_now ) . '</textarea>';
 		}
 		echo '<p class="description">Optional. The full show notes: write them in the editor (use the Text tab for HTML). Links, bold, italic, underline, lists, headings, quotes, rules, pictures by web address, code and small text are kept; anything else (scripts, styles, colours, tables) is removed when you save. When WordPress posts are on, these show notes are the content of the episode&rsquo;s post.</p></td></tr>';
 		// Audio: three ways to give the episode its audio file.

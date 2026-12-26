@@ -30,7 +30,7 @@ Wording is the owner's. Completed items are removed from this list (the history 
 
 ## New (2026-12-26): import time splits and chapters from The Split Kit
 
-Details are in docs/PLANS.md. Owner: planning only for now, no implementation until the owner says so.
+Details are in docs/PLANS.md. Owner, 2026-12-26: "let's start implementing the tsk import features".
 
 61. Data check, before the import is built ("This must be done prior to implementation to ensure it is correct"): get a saved `getblocks` reply from a real TSK event (ideally with a few songs, a direct-recipient block and chapters), and a sample from each clone to be supported, and check the plan against them. One TSK event (edit mode, songs only) was checked on 2026-12-26 (docs/PLANS.md). Still needed from the owner: an event with a direct-recipient block, and clone samples.
 
@@ -38,8 +38,10 @@ Details are in docs/PLANS.md. Owner: planning only for now, no implementation un
 
 63. A player to play the audio, add chapters and VTS manually at the correct location, and calculate the time offset.
 
-64. Import VTS from TSK. TSK is the most important; also support clones such as tsk.sirlibre.com and other alternatives, because TSK has gone offline before.
+64. Import VTS from TSK, what is left (event link and saved-file import is built, 0.35.0): more sites such as tsk.sirlibre.com (needs a sample from each), a server list in Settings, a "Save a copy" of fetched data, and splits with their own recipients (after TODO 62). TSK is the most important.
 
 65. Import chapters from TSK (same ways in as TODO 64).
 
 66. Before releasing the import: ask TSK's developer (Steven Bell) and Sir Libre whether their data addresses may be relied on (suggested by the session, the owner has not answered).
+
+74. Live episodes the same as sovereignfeeds.com (live value link, Podping, payments, chat, episode details). Owner, 2026-12-26: "save this documentation about live episodes". Researched, not to be built until asked; details are in docs/PLANS.md.
