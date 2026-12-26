@@ -43,3 +43,5 @@ Details are in docs/PLANS.md. Owner, 2026-12-26: "let's start implementing the t
 65. Import chapters from TSK (same ways in as TODO 64).
 
 66. Before releasing the import: ask TSK's developer (Steven Bell) and Sir Libre whether their data addresses may be relied on (suggested by the session, the owner has not answered).
+
+74. Live episodes the same as sovereignfeeds.com (live value link, Podping, payments, chat, episode details). Owner, 2026-12-26: "save this documentation about live episodes". Researched, not to be built until asked; details are in docs/PLANS.md.
