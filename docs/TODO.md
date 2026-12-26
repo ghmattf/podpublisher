@@ -30,7 +30,7 @@ Wording is the owner's. Completed items are removed from this list (the history 
 
 ## New (2026-12-26): import time splits and chapters from The Split Kit
 
-Details are in docs/PLANS.md. Owner: planning only for now, no implementation until the owner says so.
+Details are in docs/PLANS.md. Owner, 2026-12-26: "let's start implementing the tsk import features".
 
 61. Data check, before the import is built ("This must be done prior to implementation to ensure it is correct"): get a saved `getblocks` reply from a real TSK event (ideally with a few songs, a direct-recipient block and chapters), and a sample from each clone to be supported, and check the plan against them. One TSK event (edit mode, songs only) was checked on 2026-12-26 (docs/PLANS.md). Still needed from the owner: an event with a direct-recipient block, and clone samples.
 
