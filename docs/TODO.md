@@ -27,3 +27,19 @@ Wording is the owner's. Completed items are removed from this list (the history 
 59. Adopt set-up, Review episodes (view only): the episode number is missing. The number from the feed (`itunes:episode`, or the one found in the title) is not shown in the view-only list or episode. Check what the import reads for the example feed and show it. Seen with the owner's example feed.
 
 60. Automatic smaller copies of animated GIFs for episode and show pictures. Today no smaller copies are made for a GIF. Make a smaller copy that stays animated (or, if that cannot be done, a still JPEG/PNG), so apps get a size they can use. Needs a check of what the server's image library (GD / Imagick) can do.
+
+## New (2026-12-26): import time splits and chapters from The Split Kit
+
+Details are in docs/PLANS.md. Owner: planning only for now, no implementation until the owner says so.
+
+61. Data check, before the import is built ("This must be done prior to implementation to ensure it is correct"): get a saved `getblocks` reply from a real TSK event (ideally with a few songs, a direct-recipient block and chapters), and a sample from each clone to be supported, and check the plan against them. Needs the owner to supply the files.
+
+62. Time splits with their own payment recipients, including keysend ("Allow importing keysend recipients"): form, feed, paste/upload import and adoption.
+
+63. A player to play the audio, add chapters and VTS manually at the correct location, and calculate the time offset.
+
+64. Import VTS from TSK. TSK is the most important; also support clones such as tsk.sirlibre.com and other alternatives, because TSK has gone offline before.
+
+65. Import chapters from TSK (same ways in as TODO 64).
+
+66. Before releasing the import: ask TSK's developer (Steven Bell) and Sir Libre whether their data addresses may be relied on (suggested by the session, the owner has not answered).
