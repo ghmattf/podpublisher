@@ -36,7 +36,7 @@ Plugin folder/slug and text domain `podpublisher`, main file `podpublisher.php`,
     Never put secrets, real payment addresses or anything the owner keeps private into the repo. If the context is on a branch that is not merged, say so in the reply and name the pull request.
 
 ## Finished branches (checked 2026-12-26)
-The work on these branches is already implemented or on `main`. Do not build from them, merge them or reuse them; start new work from `main`. (The session could not delete them; the owner can do that on GitHub. Pull requests #27 and #29 were closed as already built.)
+The work on these branches is already implemented or on `main`, and on 2026-12-26 their history was recorded as merged without taking any of their files. Do not build from them, merge them or reuse them; start new work from `main`. (The session could not delete them; the owner can do that on GitHub. Pull requests #27 and #29 were closed as already built.)
 
 `admin-menu`, `adopt-feed`, `agent-instructions-sync`, `agents-md-update`, `chunked-upload`, `claude/adopt-plan`, `claude/adopt-review-polish`, `claude/adopt-wizard`, `claude/agents-release-link`, `claude/cf-message-html-plan`, `claude/cloudflare-email`, `claude/delete-dialog`, `claude/delete-podcast-button`, `claude/desc-toggle-art-preview`, `claude/new-podcast-wizard`, `claude/page-latest-posts`, `claude/pending-episode-picture`, `claude/plan-tsk-import`, `claude/rich-show-notes`, `claude/security-audit`, `claude/short-description`, `claude/todo-delete-and-new-wizard`, `delete-and-adopt-todo`, `episode-tabs`, `location-search`, `new-podcast-draft`, `post-prompt`, `save-check-and-chapters-upload`, `security-review`, `tabs-and-styling`, `vts-import-and-safe-filenames`, `wp-posts-and-podcast-page`.
 
