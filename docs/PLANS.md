@@ -56,3 +56,26 @@ Live updates, signing in to TSK or a clone, sending anything to them, each song'
 
 ### Open questions
 1. Ask TSK's developer (Steven Bell) and Sir Libre whether these addresses may be relied on (default: yes, before release).
+
+### Notes for whoever builds this (read from the code, 2026-12-26)
+
+PodPublisher touch points (0.34.0):
+- `class-podpub-p20.php`: `timesplits()` requires a feed GUID; `write_value()` writes only `remoteItem` inside a split; `valid_node()`, `is_node()`, `node_ref()`, `node_recipients()` handle keysend; `chapters()`, `chapters_from_json()`, `chapters_json()`; limits `MAX_SPLITS` 100, `MAX_RECIPIENTS` 20, `MAX_CHAPTERS` 200.
+- `class-podpub-splits-import.php`: paste/upload import; leaves out splits with their own recipients.
+- `class-podpub-adopt.php`: reads only `remoteItem` from each split.
+- `class-podpub-episodes.php` `save()`: takes `splits_import`, the splits file and the chapters file.
+- `class-podpub-admin.php`: time split and chapter lists on the episode Media tab.
+- `class-podpub-adopt.php` `check_redirect()` is the existing no-downgrade check for fetches.
+
+TSK source (github.com/thebells1111/thesplitkit, commit 6072e6f, 2026-03-12), under `src/`:
+- `lib/functions/addFeed.js`: what a block holds.
+- `routes/(main)/chapters/[guid]/+page.svelte`: chapter download logic and placeholder titles.
+- `routes/(main)/remotevalue/[guid]/+page.svelte` and `lib/CreateFeed/DownloadFeed.svelte`: time split text and feed download.
+- `routes/(main)/events/dashboard/[guid]/Dashboard.svelte`: event timer and how `startTime` is set.
+- `lib/Settings/MainSettings/OffsetStartTimes.svelte`: TSK's offset tool.
+
+Sovereign Feeds importer (github.com/thebells1111/sovereign-feeds): `src/lib/Tags/ValueSplits/ValueSplits.svelte` (`loadBlocks`). It calls `https://curiohoster.com/api/sk/getblocks`; TSK's own pages call `https://api.thesplitkit.com`. That the two serve the same data is an inference.
+
+The Podcast namespace allows a `valueTimeSplit` to hold either `valueRecipient` tags or one `remoteItem`.
+
+Sessions so far could not reach `api.thesplitkit.com` (network settings), so real data has to come from the owner.
