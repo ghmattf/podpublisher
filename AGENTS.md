@@ -1,6 +1,6 @@
 # PodPublisher: agent handoff
 
-Read this first, then `docs/DECISIONS.md`. Together they are the full context a new agent needs.
+Read this first, then `docs/DECISIONS.md`, `docs/TODO.md` (what the owner has asked for) and `docs/PLANS.md` (planned work, with the context needed to build it). Together they are the full context a new agent or chat needs. Also check for open pull requests: newer plans or work may not be on `main` yet.
 
 ## What this is
 A WordPress plugin to manage Podcasting 2.0 feeds and files. **Podcasting 2.0 comes first**: the target is Podcasting 2.0 apps and the podcast namespace. Apple Podcasts, Spotify and similar services are not Podcasting 2.0 compliant, so they are secondary accommodations (see rule 9). (Owner: refine this paragraph once the scope is decided, and record the scope in `docs/DECISIONS.md`.)
@@ -27,6 +27,13 @@ Plugin folder/slug and text domain `podpublisher`, main file `podpublisher.php`,
 8. **Commit every new TODO item** as soon as it is added to `docs/TODO.md`. A commit triggers a **new test build zip** (the contents of `plugin/` inside a `podpublisher/` folder, built from the committed code, named with the version and "test") only if the commit changes plugin code (anything under `plugin/`); commits that change only docs, tests or the TODO get no zip. When a release has been triggered (the owner said "release"), do **not** make a test build zip: keep the usual reply with the release URL and the changes.
 9. **Podcasting 2.0 first; Apple Podcasts, Spotify and similar services are secondary accommodations** (owner, 2026-11-21). Design and name things for Podcasting 2.0 apps and the podcast namespace first. Where a requirement exists only for those other services (for example image types, size ranges, `itunes:` tags, categories), support it only if it costs nothing, and as a **warning or an optional field, never as a block** and never as a reason to drop or weaken a Podcasting 2.0 feature. When writing UI text, docs or warnings, say plainly that it is those services that need it.
 10. **Everything must be on GitHub so another agent can continue the work** (owner, 2026-11-23). A session's workspace is thrown away; only what is pushed survives. Before ending any reply that changed anything: commit all changes (code, tests, `docs/TODO.md`, `docs/DECISIONS.md`, `docs/PLANS.md`, and this file when a rule or the layout changed), push the branch, and open or update a pull request (use `.github/PULL_REQUEST_TEMPLATE.md`). Never leave work only in the workspace, in chat or in a project doc. Keep `docs/DECISIONS.md` and `docs/TODO.md` current in the same PR, so a new agent can pick up from the repo alone. If something cannot be pushed (no access, a failed check), say so plainly in the reply and record it in `docs/DECISIONS.md` open items. Say in the reply which branch and PR hold the work.
+
+11. **Keep the handoff context, for planning as well as building** (owner, 2026-12-26). Another chat or agent must be able to carry on from the repo alone, without this chat. In the same pull request as the work, record:
+    - in `docs/PLANS.md`, for each plan: what the owner asked for and said (including "planning only"), what is agreed and what is only your proposal, open questions, what was and was not verified, the files and functions to change, and outside sources (address, file, date or commit);
+    - in `docs/TODO.md`, one entry per piece of work still to do, and what it is waiting for;
+    - in `docs/DECISIONS.md`, what the owner decided.
+
+    Never put secrets, real payment addresses or anything the owner keeps private into the repo. If the context is on a branch that is not merged, say so in the reply and name the pull request.
 
 ## Verify before you say it works
 Run `tests/run-all.sh` before every commit. It lints every PHP file, checks that the plugin header, `PODPUB_VERSION` and `readme.txt` agree on the version, and runs the test files (hundreds of checks). It does **not** run a real WordPress; say so when reporting. When a test fails, decide whether the test or the code is wrong; never weaken a test to make it pass.
