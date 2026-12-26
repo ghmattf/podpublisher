@@ -14,7 +14,7 @@ Not agreed or scheduled. Notes so far:
 
 ## Import time splits and chapters from The Split Kit and its clones (TODO 61, planned 2026-12-26)
 
-Not built. The owner said: still planning only.
+Building started 2026-12-26. Done: time split import by event link or saved file (0.35.0, decision 122; `class-podpub-tsk.php`, `tests/test_tsk.php`). Left: TODO 62 to 66. The version numbers in the steps below are out of date; use the next free minor version.
 
 ### Priority (owner, 2026-12-26)
 There are other alternatives, but TSK is the most important. Build and check TSK first; add a clone only once there is a sample from it. File import and the server list stay in the plan so others can be used.

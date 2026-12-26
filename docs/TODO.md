@@ -38,7 +38,7 @@ Details are in docs/PLANS.md. Owner, 2026-12-26: "let's start implementing the t
 
 63. A player to play the audio, add chapters and VTS manually at the correct location, and calculate the time offset.
 
-64. Import VTS from TSK. TSK is the most important; also support clones such as tsk.sirlibre.com and other alternatives, because TSK has gone offline before.
+64. Import VTS from TSK, what is left (event link and saved-file import is built, 0.35.0): more sites such as tsk.sirlibre.com (needs a sample from each), a server list in Settings, a "Save a copy" of fetched data, and splits with their own recipients (after TODO 62). TSK is the most important.
 
 65. Import chapters from TSK (same ways in as TODO 64).
 

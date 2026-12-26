@@ -27,9 +27,10 @@ class PodPub_SplitsImport {
 	 * @param string   $text     Pasted text or file contents.
 	 * @param string[] $errors   Plain-language problems (added to). Nothing should be used when there are any.
 	 * @param string[] $warnings What was left out or not kept (added to).
+	 * @param string   $offset   Time added to The Split Kit times: seconds or minutes:seconds, may start with + or -.
 	 * @return array Rows: start, duration, remote_start, remote_percent, feed_guid, item_guid, feed_url (all strings).
 	 */
-	public static function parse( $text, &$errors, &$warnings ) {
+	public static function parse( $text, &$errors, &$warnings, $offset = '' ) {
 		$text = (string) $text;
 		if ( strlen( $text ) > self::MAX_BYTES ) {
 			$errors[] = 'Time splits import: the text is over 1 MB. A list of time splits is normally a few kilobytes.';
@@ -43,8 +44,31 @@ class PodPub_SplitsImport {
 			$errors[] = 'Time splits import: there is nothing to import.';
 			return array();
 		}
+		$offset = trim( (string) $offset );
+		$shift  = PodPub_P20::parse_time( ltrim( $offset, '+-' ) );
+		if ( null === $shift ) {
+			$errors[] = 'Time splits import: the offset must be seconds or minutes:seconds, for example 45, -30 or 1:05.';
+			return array();
+		}
+		$shift = '' !== $offset && '-' === $offset[0] ? -$shift : $shift;
+		$tsk   = null;
+		$guid  = PodPub_TSK::link_guid( $text, $errors );
+		if ( null !== $guid ) {
+			$tsk = '' === $guid ? null : PodPub_TSK::fetch( $guid, $errors );
+			if ( null === $tsk ) {
+				return array();
+			}
+		} elseif ( '{' === $text[0] ) {
+			$j   = json_decode( $text, true );
+			$tsk = PodPub_TSK::is_data( $j ) ? $j : null;
+		}
 		$first = $text[0];
-		if ( '<' === $first ) {
+		if ( $shift && null === $tsk ) {
+			$warnings[] = 'Time splits import: the offset is only used for The Split Kit data, so it was ignored.';
+		}
+		if ( null !== $tsk ) {
+			$rows = PodPub_TSK::rows( $tsk, $shift, $warnings );
+		} elseif ( '<' === $first ) {
 			$rows = self::from_xml( $text, $errors, $warnings );
 		} elseif ( '[' === $first || '{' === $first ) {
 			$rows = self::from_json( $text, $errors, $warnings );
