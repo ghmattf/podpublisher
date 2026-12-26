@@ -295,6 +295,7 @@ $_GET['episode'] = 'new';
 ob_start(); PodPub_Admin::render_feed( $nid ); $h = ob_get_clean();
 unset( $_GET['episode'] );
 check( 'editor: the new-episode form uses the WordPress editor for the show notes, without media buttons, saved in the same field', is_array( $GLOBALS['editor'] ) && 'ep_notes' === $GLOBALS['editor']['id'] && 'podpub_ep[show_notes]' === $GLOBALS['editor']['args']['textarea_name'] && false === $GLOBALS['editor']['args']['media_buttons'] && false !== strpos( $h, 'id="wp-ep_notes-wrap"' ) );
+check( 'editor: the show notes box is 24 lines tall (TODO 73)', 24 === $GLOBALS['editor']['args']['textarea_rows'] );
 check( 'editor: the form saves the editor before it submits', false !== strpos( $h, 'tinymce.triggerSave' ) );
 
 echo $fail ? "\nSOME FAILED\n" : "\nall ok\n";

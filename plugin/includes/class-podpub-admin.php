@@ -1553,7 +1553,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		if ( function_exists( 'wp_editor' ) ) {
 			wp_editor( $notes_now, 'ep_notes', array(
 				'textarea_name'    => 'podpub_ep[show_notes]',
-				'textarea_rows'    => 12,
+				'textarea_rows'    => 24,
 				'media_buttons'    => false,
 				'drag_drop_upload' => false,
 				'tinymce'          => array(
@@ -1564,7 +1564,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 				'quicktags'        => array( 'buttons' => 'strong,em,link,ul,ol,li,block,hr,img,close' ),
 			) );
 		} else {
-			echo '<textarea id="ep_notes" name="podpub_ep[show_notes]" rows="8" class="large-text code">' . esc_textarea( $notes_now ) . '</textarea>';
+			echo '<textarea id="ep_notes" name="podpub_ep[show_notes]" rows="16" class="large-text code">' . esc_textarea( $notes_now ) . '</textarea>';
 		}
 		echo '<p class="description">Optional. The full show notes: write them in the editor (use the Text tab for HTML). Links, bold, italic, underline, lists, headings, quotes, rules, pictures by web address, code and small text are kept; anything else (scripts, styles, colours, tables) is removed when you save. When WordPress posts are on, these show notes are the content of the episode&rsquo;s post.</p></td></tr>';
 		// Audio: three ways to give the episode its audio file.
