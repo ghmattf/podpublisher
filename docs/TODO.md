@@ -37,3 +37,6 @@ Details are in docs/PLANS.md. Owner, 2026-12-26: "let's start implementing the t
 63. A player to play the audio, add chapters and VTS manually at the correct location, and calculate the time offset.
 
 74. Live episodes the same as sovereignfeeds.com (live value link, Podping, payments, chat, episode details). Owner, 2026-12-26: "save this documentation about live episodes". Researched, not to be built until asked; details are in docs/PLANS.md.
+
+86. Double titles: in the wordpress posts tab include an option to show the show/episode title at the top of the show page and episode posts. set it to enabled by default.
+87. More than one category: i haven't tested it yet and it is a low priority at this moment.
