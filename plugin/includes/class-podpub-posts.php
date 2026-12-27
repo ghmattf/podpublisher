@@ -239,7 +239,7 @@ class PodPub_Posts {
 		$base   = PodPub_Feeds::root_url( $podcast_id );
 		$ep_dir = PodPub_Episodes::dir_name( $episode_id );
 		if ( '' !== $image && '' !== $base && '' !== $ep_dir ) {
-			$h .= '<p><img src="' . esc_url( $base . '/' . $ep_dir . '/' . $image ) . '" alt="" width="300" style="width:300px;max-width:100%;height:auto"></p>' . "\n";
+			$h .= '<p style="text-align:center"><img class="aligncenter" src="' . esc_url( $base . '/' . $ep_dir . '/' . $image ) . '" alt="" width="300" style="display:block;margin-left:auto;margin-right:auto;width:300px;max-width:100%;height:auto"></p>' . "\n";
 		}
 		return $h;
 	}
@@ -462,7 +462,7 @@ class PodPub_Posts {
 		$feed = PodPub_Feeds::get( $podcast_id );
 		$h    = $feed ? '<h1>' . esc_html( $feed->post_title ) . '</h1>' . "\n" : '';
 		if ( '' !== $base && '' !== $d['image'] ) {
-			$h .= '<p><img src="' . esc_url( $base . '/' . $d['image'] ) . '" alt="" width="300" height="300"></p>' . "\n";
+			$h .= '<p style="text-align:center"><img class="aligncenter" src="' . esc_url( $base . '/' . $d['image'] ) . '" alt="" width="300" height="300" style="display:block;margin-left:auto;margin-right:auto;max-width:100%;height:auto"></p>' . "\n";
 		}
 		if ( '' !== trim( $d['description_html'] ) ) {
 			$h .= $d['description_html'] . "\n"; // Already cleaned to a small set of tags when it was saved.

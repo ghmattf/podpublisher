@@ -101,8 +101,8 @@ check( 'post: title, notes, publish status', $p->post_title === 'Episode One' &&
 check( 'post: the content starts with the episode title as a heading, then the notes', 0 === strpos( $p->post_content, "<h1>Episode One</h1>\n" ) );
 $hm = new ReflectionMethod( 'PodPub_Posts', 'post_heading' ); $hm->setAccessible( true );
 $hh = $hm->invoke( null, 5, (int) get_post_meta( $p->ID, PodPub_Posts::META_BACK, true ), 'T <b>', 'cover.jpg' );
-check( 'post: the episode picture comes right below the title, which is escaped', 0 === strpos( $hh, "<h1>T &lt;b&gt;</h1>\n<p><img src=" ) && false !== strpos( $hh, '/cover.jpg' ) );
-check( 'post: the picture is shown 300 wide and never wider than the text', false !== strpos( $hh, 'width="300" style="width:300px;max-width:100%;height:auto"' ) );
+check( 'post: the episode picture comes right below the title, which is escaped', 0 === strpos( $hh, "<h1>T &lt;b&gt;</h1>\n<p style=\"text-align:center\"><img class=\"aligncenter\" src=" ) && false !== strpos( $hh, '/cover.jpg' ) );
+check( 'post: the picture is shown 300 wide and never wider than the text', false !== strpos( $hh, 'width="300" style="display:block;margin-left:auto;margin-right:auto;width:300px;max-width:100%;height:auto"' ) );
 check( 'post: the excerpt does not repeat the title', false === strpos( $p->post_excerpt, 'Episode One' ) );
 check( 'post: author and categories from the podcast settings', $p->post_author === 4 && $p->post_category === array( 7 ) );
 check( 'post: dated with the episode (UTC)', $p->post_date_gmt === '2026-01-14 22:30:00' );
@@ -193,6 +193,7 @@ $r = PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page
 $pages = wp_posts( 'page' );
 check( 'page: made when asked', $r['errors'] === array() && count( $pages ) === 1 && $pages[0]->post_title === 'My Show' && PodPub_Posts::settings( 5 )['page_id'] === (int) $pages[0]->ID );
 $c = $pages[0]->post_content;
+check( 'page: the show art is centred', false === strpos( $c, '<img' ) || false !== strpos( $c, '<img class="aligncenter"' ) );
 check( 'page: starts with the show title as a heading', 0 === strpos( $c, "<h1>My Show</h1>\n" ) );
 check( 'page: description and a Latest Posts block, no list of episodes', false !== strpos( $c, 'About the show' ) && false !== strpos( $c, '<!-- wp:latest-posts ' ) && false === strpos( $c, 'podpub-episodes' ) && false === strpos( $c, 'Episode One' ) );
 preg_match( '/<!-- wp:latest-posts (\{.*\}) \/-->/', $c, $bm ); $battr = isset( $bm[1] ) ? json_decode( $bm[1], true ) : array();

@@ -277,3 +277,5 @@ What sovereignfeeds.com offers, from its site (2026-11-20): create a feed (requi
 132. **Back button in episode posts (0.36.4, TODO 83).** Owner: a button above the episode title, "<-- Back the show page" with an arrow. The text used is "← Back to the show page" ("to" taken as a missing word). It is added only when the show has a page, and links by page number so a changed slug does not break it. A title printed by the theme stays above the button. Existing posts change when the episode is saved and the post question answered Yes. Not checked in real WordPress.
 
 133. **No author in the Posts block (0.36.5, TODO 84).** Owner sent a copied block with `"meta":"date"`; the plugin now sets it. Existing show pages change on Yes to the update question. Not checked in real WordPress.
+
+134. **Centred pictures (0.36.6, TODO 85).** Owner: centre the picture on the show page and in episode posts. Existing pages and posts change on Yes to their update questions. A featured image printed by the theme is not affected. Not checked in real WordPress.
