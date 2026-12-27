@@ -22,6 +22,8 @@ function get_post_meta( $id, $k ) { return isset( $GLOBALS['meta'][ $id ][ $k ] 
 function update_post_meta( $id, $k, $v ) { $GLOBALS['meta'][ $id ][ $k ] = $v; }
 function wp_trim_words( $t, $n = 55 ) { return implode( ' ', array_slice( preg_split( '/\s+/', trim( strip_tags( $t ) ) ), 0, $n ) ); }
 function home_url( $p = '' ) { return 'https://example.com' . $p; }
+$GLOBALS['has_p20link'] = false;
+function shortcode_exists( $t ) { return 'p20link' === $t && $GLOBALS['has_p20link']; }
 function wp_insert_post( $a ) { $id = $GLOBALS['next']++; $GLOBALS['posts'][ $id ] = (object) array_merge( array( 'ID' => $id, 'post_parent' => 0 ), $a ); return $id; }
 function wp_slash( $v ) { return $v; }
 function wp_update_post( $a ) { foreach ( $a as $k => $v ) { $GLOBALS['posts'][ $a['ID'] ]->$k = $v; } return $a['ID']; }
@@ -217,6 +219,24 @@ check( 'page: made once, never changed by the plugin afterwards', $GLOBALS['post
 $hb = $hm->invoke( null, 5, 0, 'T', '' );
 check( 'post: a Back to the show page button sits above the title, using the page number', 0 === strpos( $hb, '<div class="wp-block-buttons">' ) && false !== strpos( $hb, '?page_id=' . (int) $pages[0]->ID . '">&larr; Back to the show page</a>' ) && strpos( $hb, 'Back to the show page' ) < strpos( $hb, '<h1>' ) );
 check( 'post: no button for a show without a page', false === strpos( $hm->invoke( null, 6, 0, 'T', '' ), 'Back to the show page' ) );
+check( 'titles: on unless switched off', true === PodPub_Posts::settings( 5 )['titles'] );
+$keep = PodPub_Posts::settings( 5 );
+PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1, 'titles' => '0' ) );
+check( 'titles: switched off, no heading in the post or on the page', false === PodPub_Posts::settings( 5 )['titles'] && false === strpos( $hm->invoke( null, 5, 0, 'T', '' ), '<h1>' ) && false === strpos( PodPub_Posts::page_content( 5 ), '<h1>' ) );
+PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1 ) );
+check( 'titles: a save that does not mention them keeps the choice', false === PodPub_Posts::settings( 5 )['titles'] );
+PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1, 'titles' => '1' ) );
+check( 'titles: switched back on, the headings return', 0 === strpos( PodPub_Posts::page_content( 5 ), '<h1>' ) );
+$al = new ReflectionMethod( 'PodPub_Posts', 'app_links' ); $al->setAccessible( true );
+$g = PodPub_Details::get( 5 )['guid'];
+check( 'app links: off by default', false === PodPub_Posts::settings( 5 )['p20link'] && '' === $al->invoke( null, 5, 'ep-1' ) );
+PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1, 'p20link' => '1' ) );
+check( 'app links: nothing is added while the p20link plugin is not active', '' === $al->invoke( null, 5, 'ep-1' ) );
+$GLOBALS['has_p20link'] = true;
+check( 'app links: the episode shortcode names the show and the episode', '' !== $g && "\n\n[p20link show=\"$g\" episode=\"ep-1\" header=\"false\"]\n" === $al->invoke( null, 5, 'ep-1' ) );
+check( 'app links: a guid that would break the shortcode is left out', false === strpos( $al->invoke( null, 5, 'a"] [x' ), 'episode=' ) );
+$pc = PodPub_Posts::page_content( 5 );
+check( 'app links: at the very bottom of the show page, for the show only', "\n\n[p20link show=\"$g\" header=\"false\"]\n" === substr( $pc, -strlen( "\n\n[p20link show=\"$g\" header=\"false\"]\n" ) ) );
 $GLOBALS['posts'][ $pages[0]->ID ]->post_content = 'My own edits';
 PodPub_Posts::sync_page( 5, true );
 PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1 ) );
