@@ -101,6 +101,7 @@ check( 'post: the content starts with the episode title as a heading, then the n
 $hm = new ReflectionMethod( 'PodPub_Posts', 'post_heading' ); $hm->setAccessible( true );
 $hh = $hm->invoke( null, 5, (int) get_post_meta( $p->ID, PodPub_Posts::META_BACK, true ), 'T <b>', 'cover.jpg' );
 check( 'post: the episode picture comes right below the title, which is escaped', 0 === strpos( $hh, "<h1>T &lt;b&gt;</h1>\n<p><img src=" ) && false !== strpos( $hh, '/cover.jpg' ) );
+check( 'post: the picture is shown 300 wide and never wider than the text', false !== strpos( $hh, 'width="300" style="width:300px;max-width:100%;height:auto"' ) );
 check( 'post: the excerpt does not repeat the title', false === strpos( $p->post_excerpt, 'Episode One' ) );
 check( 'post: author and categories from the podcast settings', $p->post_author === 4 && $p->post_category === array( 7 ) );
 check( 'post: dated with the episode (UTC)', $p->post_date_gmt === '2026-01-14 22:30:00' );

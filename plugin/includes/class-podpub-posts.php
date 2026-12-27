@@ -229,7 +229,7 @@ class PodPub_Posts {
 		$base   = PodPub_Feeds::root_url( $podcast_id );
 		$ep_dir = PodPub_Episodes::dir_name( $episode_id );
 		if ( '' !== $image && '' !== $base && '' !== $ep_dir ) {
-			$h .= '<p><img src="' . esc_url( $base . '/' . $ep_dir . '/' . $image ) . '" alt=""></p>' . "\n";
+			$h .= '<p><img src="' . esc_url( $base . '/' . $ep_dir . '/' . $image ) . '" alt="" width="300" style="width:300px;max-width:100%;height:auto"></p>' . "\n";
 		}
 		return $h;
 	}
