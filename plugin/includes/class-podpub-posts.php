@@ -24,7 +24,7 @@ class PodPub_Posts {
 	 * Settings for a podcast.
 	 *
 	 * @param int $podcast_id Podcast record id.
-	 * @return array enabled (bool), author (int, 0 = whoever saves), categories (int[]), page (bool), page_id (int), titles (bool).
+	 * @return array enabled (bool), author (int, 0 = whoever saves), categories (int[]), page (bool), page_id (int), titles (bool), p20link (bool).
 	 */
 	public static function settings( $podcast_id ) {
 		$saved = get_post_meta( (int) $podcast_id, self::META_SETTINGS, true );
@@ -36,6 +36,7 @@ class PodPub_Posts {
 			'page'       => isset( $saved['page'] ) ? (bool) $saved['page'] : true,
 			'page_id'    => isset( $saved['page_id'] ) ? (int) $saved['page_id'] : 0,
 			'titles'     => isset( $saved['titles'] ) ? (bool) $saved['titles'] : true,
+			'p20link'    => ! empty( $saved['p20link'] ),
 		);
 	}
 
@@ -47,7 +48,7 @@ class PodPub_Posts {
 	 * Check and keep the podcast's posts settings. Creates the page when asked and none exists.
 	 *
 	 * @param int   $podcast_id Podcast record id.
-	 * @param array $in         Form values: enabled, author, categories[], page, titles (kept as it is when absent).
+	 * @param array $in         Form values: enabled, author, categories[], page, titles and p20link (each kept as it is when absent).
 	 * @return array errors, warnings.
 	 */
 	public static function save_settings( $podcast_id, $in ) {
@@ -61,6 +62,9 @@ class PodPub_Posts {
 		$s['page']    = ! empty( $in['page'] );
 		if ( isset( $in['titles'] ) ) {
 			$s['titles'] = ! empty( $in['titles'] ); // The form sends 0 when unticked.
+		}
+		if ( isset( $in['p20link'] ) ) {
+			$s['p20link'] = ! empty( $in['p20link'] );
 		}
 
 		$author = isset( $in['author'] ) ? (int) $in['author'] : 0;
@@ -195,7 +199,7 @@ class PodPub_Posts {
 			'post_type'     => 'post',
 			'post_status'   => 'publish',
 			'post_title'    => $ep->post_title,
-			'post_content'  => self::neutralise_shortcodes( self::post_heading( $podcast_id, $episode_id, $ep->post_title, $d['image'] ) . $content ),
+			'post_content'  => self::neutralise_shortcodes( self::post_heading( $podcast_id, $episode_id, $ep->post_title, $d['image'] ) . $content ) . self::app_links( $podcast_id, (string) $d['guid'] ),
 			// So post lists start with the notes, not with the title repeated from the heading.
 			'post_excerpt'  => self::neutralise_shortcodes( wp_trim_words( $content, 55 ) ),
 			'post_date'     => wp_date( 'Y-m-d H:i:s', (int) $d['published'] ),
@@ -225,6 +229,23 @@ class PodPub_Posts {
 		$out['created'] = ! $existing;
 		$out['warnings'] = array_merge( $out['warnings'], self::set_picture( $podcast_id, $episode_id, $id, $d ) );
 		return $out;
+	}
+
+	/**
+	 * The p20link shortcode (podcast app links, from the owner's Podcast 2.0 Link Resolver plugin), or
+	 * '' when switched off, the plugin is not active or the show has no usable guid. An episode guid that
+	 * cannot sit inside a shortcode attribute is left out, so the links are for the show.
+	 */
+	private static function app_links( $podcast_id, $episode_guid = '' ) {
+		if ( ! self::settings( $podcast_id )['p20link'] || ! function_exists( 'shortcode_exists' ) || ! shortcode_exists( 'p20link' ) ) {
+			return '';
+		}
+		$guid = (string) PodPub_Details::get( $podcast_id )['guid'];
+		if ( ! preg_match( '/^[A-Za-z0-9-]{1,64}$/', $guid ) ) {
+			return '';
+		}
+		$episode = '' !== $episode_guid && ! preg_match( '/[\[\]<>"\x00-\x1F]/', $episode_guid ) ? ' episode="' . $episode_guid . '"' : '';
+		return "\n\n" . '[p20link show="' . $guid . '"' . $episode . ' header="false"]' . "\n";
 	}
 
 	/** A button back to the show page, or '' when there is none. The ?page_id= address keeps working if the page's slug changes. */
@@ -476,7 +497,7 @@ class PodPub_Posts {
 		} elseif ( '' !== trim( $d['description'] ) ) {
 			$h .= '<p>' . esc_html( $d['description'] ) . '</p>' . "\n";
 		}
-		return self::neutralise_shortcodes( $h ) . self::posts_block( $podcast_id ); // The block's own brackets must stay.
+		return self::neutralise_shortcodes( $h ) . self::posts_block( $podcast_id ) . self::app_links( $podcast_id ); // Added after neutralising: these brackets must stay.
 	}
 
 	/**

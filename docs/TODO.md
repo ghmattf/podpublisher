@@ -39,5 +39,3 @@ Details are in docs/PLANS.md. Owner, 2026-12-26: "let's start implementing the t
 74. Live episodes the same as sovereignfeeds.com (live value link, Podping, payments, chat, episode details). Owner, 2026-12-26: "save this documentation about live episodes". Researched, not to be built until asked; details are in docs/PLANS.md.
 
 87. More than one category: i haven't tested it yet and it is a low priority at this moment.
-
-88. my project named p20link can display direct podcast app links to a show/episode. include an option on the Wordpress posts tab for adding this block to the bottom of the show page and episode posts.
