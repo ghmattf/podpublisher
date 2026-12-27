@@ -2,7 +2,7 @@
 
 A WordPress plugin for publishing Podcasting 2.0 feeds and files from your own site. You keep the audio, artwork and RSS feed on your own hosting, and manage them from the WordPress dashboard.
 
-Podcasting 2.0 apps are the target. Apple Podcasts, Spotify and similar services are supported only as secondary accommodations: you get warnings and optional fields, never blockers.
+Podcasting 2.0 apps are the primary target but Apple Podcasts, Spotify and similar services are also supported.
 
 ## Features
 
