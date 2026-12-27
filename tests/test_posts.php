@@ -20,7 +20,10 @@ function get_post( $id ) { return isset( $GLOBALS['posts'][ $id ] ) ? $GLOBALS['
 function get_posts( $a ) { $o = array(); foreach ( $GLOBALS['posts'] as $p ) { if ( $p->post_type === $a['post_type'] && ( ! isset( $a['post_parent'] ) || (int) $p->post_parent === (int) $a['post_parent'] ) ) { $o[] = $p; } } return $o; }
 function get_post_meta( $id, $k ) { return isset( $GLOBALS['meta'][ $id ][ $k ] ) ? $GLOBALS['meta'][ $id ][ $k ] : ''; }
 function update_post_meta( $id, $k, $v ) { $GLOBALS['meta'][ $id ][ $k ] = $v; }
+function wp_trim_words( $t, $n = 55 ) { return implode( ' ', array_slice( preg_split( '/\s+/', trim( strip_tags( $t ) ) ), 0, $n ) ); }
+function home_url( $p = '' ) { return 'https://example.com' . $p; }
 function wp_insert_post( $a ) { $id = $GLOBALS['next']++; $GLOBALS['posts'][ $id ] = (object) array_merge( array( 'ID' => $id, 'post_parent' => 0 ), $a ); return $id; }
+function wp_slash( $v ) { return $v; }
 function wp_update_post( $a ) { foreach ( $a as $k => $v ) { $GLOBALS['posts'][ $a['ID'] ]->$k = $v; } return $a['ID']; }
 function wp_trash_post( $id ) { $GLOBALS['posts'][ $id ]->post_status = 'trash'; $GLOBALS['trashed'][] = $id; }
 function delete_post_meta( $id, $k ) { unset( $GLOBALS['meta'][ $id ][ $k ] ); }
@@ -95,6 +98,12 @@ $made = wp_posts( 'post' );
 check( 'yes: one post made after a good save', $r['errors'] === array() && count( $made ) === 1 && $r['post'] === (int) $made[0]->ID );
 $p = $made[0];
 check( 'post: title, notes, publish status', $p->post_title === 'Episode One' && false !== strpos( $p->post_content, 'Notes <a href="https://x.example">here</a>' ) && $p->post_status === 'publish' );
+check( 'post: the content starts with the episode title as a heading, then the notes', 0 === strpos( $p->post_content, "<h1>Episode One</h1>\n" ) );
+$hm = new ReflectionMethod( 'PodPub_Posts', 'post_heading' ); $hm->setAccessible( true );
+$hh = $hm->invoke( null, 5, (int) get_post_meta( $p->ID, PodPub_Posts::META_BACK, true ), 'T <b>', 'cover.jpg' );
+check( 'post: the episode picture comes right below the title, which is escaped', 0 === strpos( $hh, "<h1>T &lt;b&gt;</h1>\n<p style=\"text-align:center\"><img class=\"aligncenter\" src=" ) && false !== strpos( $hh, '/cover.jpg' ) );
+check( 'post: the picture is shown 300 wide and never wider than the text', false !== strpos( $hh, 'width="300" style="display:block;margin-left:auto;margin-right:auto;width:300px;max-width:100%;height:auto"' ) );
+check( 'post: the excerpt does not repeat the title', false === strpos( $p->post_excerpt, 'Episode One' ) );
 check( 'post: author and categories from the podcast settings', $p->post_author === 4 && $p->post_category === array( 7 ) );
 check( 'post: dated with the episode (UTC)', $p->post_date_gmt === '2026-01-14 22:30:00' );
 check( 'post id stored with the episode', PodPub_Posts::post_for( $e1 ) === (int) $p->ID );
@@ -184,6 +193,8 @@ $r = PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page
 $pages = wp_posts( 'page' );
 check( 'page: made when asked', $r['errors'] === array() && count( $pages ) === 1 && $pages[0]->post_title === 'My Show' && PodPub_Posts::settings( 5 )['page_id'] === (int) $pages[0]->ID );
 $c = $pages[0]->post_content;
+check( 'page: the show art is centred', false === strpos( $c, '<img' ) || false !== strpos( $c, '<img class="aligncenter"' ) );
+check( 'page: starts with the show title as a heading', 0 === strpos( $c, "<h1>My Show</h1>\n" ) );
 check( 'page: description and a Latest Posts block, no list of episodes', false !== strpos( $c, 'About the show' ) && false !== strpos( $c, '<!-- wp:latest-posts ' ) && false === strpos( $c, 'podpub-episodes' ) && false === strpos( $c, 'Episode One' ) );
 preg_match( '/<!-- wp:latest-posts (\{.*\}) \/-->/', $c, $bm ); $battr = isset( $bm[1] ) ? json_decode( $bm[1], true ) : array();
 check( 'page: the block is newest first, filtered by a category (the site default when none is chosen)', isset( $battr['categories'][0]['id'] ) && 1 === $battr['categories'][0]['id'] && 'desc' === $battr['order'] && 'date' === $battr['orderBy'] );
@@ -191,6 +202,11 @@ check( 'page: with no category chosen the block filters by the site default cate
 PodPub_Posts::save_settings( 6, array( 'enabled' => 1, 'categories' => array( 7, 8 ) ) );
 check( 'page: with categories chosen the block filters by those', false !== strpos( PodPub_Posts::latest_posts_block( 6 ), '"categories":[{"id":7,"name":"News","slug":"news"},{"id":8,"name":"Extra","slug":"extra"}]' ) );
 check( 'page: the text has its shortcode brackets neutralised but the block keeps its own', 0 === preg_match( '/\[caption/', PodPub_Posts::page_content( 5 ) ) && false !== strpos( PodPub_Posts::page_content( 5 ), '"categories":[' ) );
+check( 'page: without Pagelayer the Latest Posts block is used', 0 === strpos( PodPub_Posts::posts_block( 6 ), '<!-- wp:latest-posts ' ) );
+define( 'PAGELAYER_VERSION', '2.2.5' );
+preg_match( '/^<!-- wp:pagelayer\/pl-posts (\{.*\}) \/-->$/', PodPub_Posts::posts_block( 6 ), $pm ); $pa = isset( $pm[1] ) ? json_decode( $pm[1], true ) : array();
+check( 'page: with Pagelayer the Posts block includes the chosen categories by term', isset( $pa['include_by'] ) && 'term' === $pa['include_by'] && 'category:news:7,category:extra:8' === $pa['inc_term'] );
+check( 'page: the Posts block has a button for more, right alignment, one column, height ratio 1 and the date without the author', isset( $pa['ratio'] ) && 'button' === $pa['infinite_types'] && 'right' === $pa['alignment'] && '1' === $pa['columns'] && 1 === $pa['ratio'] && 'date' === $pa['meta'] && 1 === preg_match( '/^[a-z]{3}\d{4}$/', $pa['pagelayer-id'] ) );
 PodPub_Posts::save_settings( 6, array( 'enabled' => 1 ) );
 PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1 ) );
 check( 'page: saving again never duplicates', count( wp_posts( 'page' ) ) === 1 );
@@ -198,10 +214,19 @@ PodPub_Episodes::save( 5, $e2, array_merge( $ep, array( 'title' => 'Two <b>&</b>
 check( 'page: an episode save does not touch the page', false === strpos( $GLOBALS['posts'][ $pages[0]->ID ]->post_content, 'Two' ) );
 PodPub_Posts::sync_page( 5 );
 check( 'page: made once, never changed by the plugin afterwards', $GLOBALS['posts'][ $pages[0]->ID ]->post_content === $c );
+$hb = $hm->invoke( null, 5, 0, 'T', '' );
+check( 'post: a Back to the show page button sits above the title, using the page number', 0 === strpos( $hb, '<div class="wp-block-buttons">' ) && false !== strpos( $hb, '?page_id=' . (int) $pages[0]->ID . '">&larr; Back to the show page</a>' ) && strpos( $hb, 'Back to the show page' ) < strpos( $hb, '<h1>' ) );
+check( 'post: no button for a show without a page', false === strpos( $hm->invoke( null, 6, 0, 'T', '' ), 'Back to the show page' ) );
 $GLOBALS['posts'][ $pages[0]->ID ]->post_content = 'My own edits';
 PodPub_Posts::sync_page( 5, true );
 PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1 ) );
 check( 'page: the owner\'s edits are kept', 'My own edits' === $GLOBALS['posts'][ $pages[0]->ID ]->post_content );
+$problems = PodPub_Posts::sync_page( 5, true, true );
+check( 'page: answering Yes to update rebuilds the page', array() === $problems && false !== strpos( $GLOBALS['posts'][ $pages[0]->ID ]->post_content, '<!-- wp:' ) && false === strpos( $GLOBALS['posts'][ $pages[0]->ID ]->post_content, 'My own edits' ) );
+$GLOBALS['posts'][ $pages[0]->ID ]->post_content = 'My own edits';
+$GLOBALS['deny'] = array( 'edit_post' );
+check( 'page: not rebuilt without permission to edit it', array() !== PodPub_Posts::sync_page( 5, true, true ) && 'My own edits' === $GLOBALS['posts'][ $pages[0]->ID ]->post_content );
+$GLOBALS['deny'] = array();
 $GLOBALS['deny'] = array( 'publish_pages' );
 PodPub_Posts::save_settings( 6, array( 'page' => 1 ) );
 check( 'page: without publish_pages, refused', count( wp_posts( 'page' ) ) === 1 );

@@ -191,7 +191,9 @@ class PodPub_Posts {
 			'post_type'     => 'post',
 			'post_status'   => 'publish',
 			'post_title'    => $ep->post_title,
-			'post_content'  => self::neutralise_shortcodes( $content ),
+			'post_content'  => self::neutralise_shortcodes( self::post_heading( $podcast_id, $episode_id, $ep->post_title, $d['image'] ) . $content ),
+			// So post lists start with the notes, not with the title repeated from the heading.
+			'post_excerpt'  => self::neutralise_shortcodes( wp_trim_words( $content, 55 ) ),
 			'post_date'     => wp_date( 'Y-m-d H:i:s', (int) $d['published'] ),
 			'post_date_gmt' => gmdate( 'Y-m-d H:i:s', (int) $d['published'] ),
 		);
@@ -219,6 +221,27 @@ class PodPub_Posts {
 		$out['created'] = ! $existing;
 		$out['warnings'] = array_merge( $out['warnings'], self::set_picture( $podcast_id, $episode_id, $id, $d ) );
 		return $out;
+	}
+
+	/** A button back to the show page, or '' when there is none. The ?page_id= address keeps working if the page's slug changes. */
+	private static function back_button( $podcast_id ) {
+		$s = self::settings( $podcast_id );
+		if ( ! $s['page'] || ! self::page_exists( $s['page_id'] ) ) {
+			return '';
+		}
+		// Plain HTML with the button block's classes: a block comment would stop WordPress making paragraphs of the notes.
+		return '<div class="wp-block-buttons"><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="' . esc_url( home_url( '/?page_id=' . $s['page_id'] ) ) . '">&larr; Back to the show page</a></div></div>' . "\n";
+	}
+
+	/** The top of an episode post: a button to the show page, its title, then the episode picture when there is one. */
+	private static function post_heading( $podcast_id, $episode_id, $title, $image ) {
+		$h      = self::back_button( $podcast_id ) . '<h1>' . esc_html( $title ) . '</h1>' . "\n";
+		$base   = PodPub_Feeds::root_url( $podcast_id );
+		$ep_dir = PodPub_Episodes::dir_name( $episode_id );
+		if ( '' !== $image && '' !== $base && '' !== $ep_dir ) {
+			$h .= '<p style="text-align:center"><img class="aligncenter" src="' . esc_url( $base . '/' . $ep_dir . '/' . $image ) . '" alt="" width="300" style="display:block;margin-left:auto;margin-right:auto;width:300px;max-width:100%;height:auto"></p>' . "\n";
+		}
+		return $h;
 	}
 
 	/**
@@ -277,14 +300,22 @@ class PodPub_Posts {
 	 * @param bool $create     Make the page if there is none.
 	 * @return string[] warnings.
 	 */
-	public static function sync_page( $podcast_id, $create = false ) {
+	public static function sync_page( $podcast_id, $create = false, $rebuild = false ) {
 		$s = self::settings( $podcast_id );
 		if ( ! $s['page'] || PodPub_Feeds::is_pending( $podcast_id ) ) {
 			return array();
 		}
 		$exists = self::page_exists( $s['page_id'] );
+		if ( $exists && $rebuild ) {
+			// Only after the owner answers Yes to "Update the podcast page?": the content is made again, title and address stay.
+			if ( ! current_user_can( 'edit_post', $s['page_id'] ) ) {
+				return array( 'You are not allowed to edit the podcast page, so it was not updated.' );
+			}
+			$done = wp_update_post( wp_slash( array( 'ID' => $s['page_id'], 'post_content' => self::page_content( $podcast_id ) ) ), true );
+			return is_wp_error( $done ) || ! $done ? array( 'The podcast page could not be updated.' ) : array();
+		}
 		if ( $exists || ! $create ) {
-			return array(); // The page is made once. After that the owner's edits are theirs: it is never changed here.
+			return array(); // Otherwise the owner's edits are theirs: the page is not changed.
 		}
 		$feed = PodPub_Feeds::get( $podcast_id );
 		if ( ! $feed ) {
@@ -299,7 +330,7 @@ class PodPub_Posts {
 		if ( ! current_user_can( 'publish_pages' ) ) {
 			return array( 'You are not allowed to publish pages, so the podcast page was not created.' );
 		}
-		$id = wp_insert_post( $args, true );
+		$id = wp_insert_post( wp_slash( $args ), true );
 		if ( is_wp_error( $id ) || ! $id ) {
 			return array( 'The podcast page could not be created.' );
 		}
@@ -380,22 +411,65 @@ class PodPub_Posts {
 	}
 
 	/**
-	 * The page's content: show art and description, then a Latest Posts block of the episode posts.
+	 * Pagelayer's Posts block for the episode posts, with the owner's settings (load-more button,
+	 * aligned right, one column, height ratio 1). '' when no category can be named.
+	 */
+	public static function pagelayer_posts_block( $podcast_id ) {
+		$ids = self::settings( $podcast_id )['categories'];
+		if ( ! $ids && function_exists( 'get_option' ) ) {
+			$def = (int) get_option( 'default_category' );
+			$ids = $def ? array( $def ) : array();
+		}
+		$terms = array();
+		foreach ( self::categories() as $c ) {
+			if ( in_array( (int) $c->term_id, $ids, true ) && ! empty( $c->slug ) ) {
+				$terms[] = 'category:' . $c->slug . ':' . (int) $c->term_id;
+			}
+		}
+		if ( ! $terms ) {
+			return '';
+		}
+		$attrs = array(
+			'include_by'     => 'term',
+			'inc_term'       => implode( ',', $terms ),
+			'infinite_types' => 'button',
+			'alignment'      => 'right',
+			'columns'        => '1',
+			'col_gap'        => null,
+			'row_gap'        => null,
+			'ratio'          => 1,
+			'meta'           => 'date', // The details under each post: the date only, so no author.
+			'show_more'      => '',
+			// Pagelayer gives every block its own id: three letters and four digits.
+			'pagelayer-id'   => substr( str_shuffle( 'abcdefghijklmnopqrstuvwxyz' ), 0, 3 ) . mt_rand( 1000, 9999 ),
+		);
+		return '<!-- wp:pagelayer/pl-posts ' . wp_json_encode( $attrs ) . ' /-->';
+	}
+
+	/** The episode list on a new show page: Pagelayer's Posts block, or Latest Posts without Pagelayer. */
+	public static function posts_block( $podcast_id ) {
+		$block = defined( 'PAGELAYER_VERSION' ) ? self::pagelayer_posts_block( $podcast_id ) : '';
+		return '' !== $block ? $block : self::latest_posts_block( $podcast_id );
+	}
+
+	/**
+	 * The page's content: show art and description, then a block listing the episode posts.
 	 * Everything is escaped.
 	 */
 	public static function page_content( $podcast_id ) {
 		$d    = PodPub_Details::get( $podcast_id );
 		$base = PodPub_Feeds::root_url( $podcast_id );
-		$h    = '';
+		$feed = PodPub_Feeds::get( $podcast_id );
+		$h    = $feed ? '<h1>' . esc_html( $feed->post_title ) . '</h1>' . "\n" : '';
 		if ( '' !== $base && '' !== $d['image'] ) {
-			$h .= '<p><img src="' . esc_url( $base . '/' . $d['image'] ) . '" alt="" width="300" height="300"></p>' . "\n";
+			$h .= '<p style="text-align:center"><img class="aligncenter" src="' . esc_url( $base . '/' . $d['image'] ) . '" alt="" width="300" height="300" style="display:block;margin-left:auto;margin-right:auto;max-width:100%;height:auto"></p>' . "\n";
 		}
 		if ( '' !== trim( $d['description_html'] ) ) {
 			$h .= $d['description_html'] . "\n"; // Already cleaned to a small set of tags when it was saved.
 		} elseif ( '' !== trim( $d['description'] ) ) {
 			$h .= '<p>' . esc_html( $d['description'] ) . '</p>' . "\n";
 		}
-		return self::neutralise_shortcodes( $h ) . self::latest_posts_block( $podcast_id ); // The block's own brackets must stay.
+		return self::neutralise_shortcodes( $h ) . self::posts_block( $podcast_id ); // The block's own brackets must stay.
 	}
 
 	/**

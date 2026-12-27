@@ -21,6 +21,8 @@ function get_posts( $a ) { $o = array(); foreach ( $GLOBALS['posts'] as $p ) { i
 function get_post_meta( $id, $k ) { return isset( $GLOBALS['meta'][ $id ][ $k ] ) ? $GLOBALS['meta'][ $id ][ $k ] : ''; }
 function update_post_meta( $id, $k, $v ) { $GLOBALS['meta'][ $id ][ $k ] = $v; }
 function delete_post_meta( $id, $k ) { unset( $GLOBALS['meta'][ $id ][ $k ] ); }
+function wp_slash( $v ) { return $v; }
+function wp_trim_words( $t, $n = 55 ) { return implode( ' ', array_slice( preg_split( '/\s+/', trim( strip_tags( $t ) ) ), 0, $n ) ); }
 function wp_insert_post( $a ) { $id = $GLOBALS['next']++; $GLOBALS['posts'][ $id ] = (object) array_merge( array( 'ID' => $id, 'post_parent' => 0 ), $a ); return $id; }
 function wp_update_post( $a ) { $GLOBALS['posts'][ $a['ID'] ]->post_title = $a['post_title']; }
 function sanitize_text_field( $s ) { return trim( preg_replace( '/\s+/', ' ', strip_tags( (string) $s ) ) ); }
@@ -136,10 +138,13 @@ check( 'posts: with an existing post the prompt warns about overwriting, still d
 $_GET = array();
 $hp = page( 5 );
 check( 'draft: podcast page has Save as draft beside Save and write feed on the live, details and Podcasting 2.0 forms', 3 === substr_count( $hp, 'name="podpub_as_draft"' ) && false !== strpos( $hp, 'data-tab="episodes"' ) );
-check( 'page prompt: asked on each of those forms, default yes, create wording while there is no page', 3 === substr_count( $hp, 'name="podpub_page" id="pp_page_' ) && 3 === substr_count( $hp, 'name="podpub_page" id="pp_page_' ) && false !== strpos( $hp, 'Create the podcast page?' ) && false === strpos( $hp, 'Update the podcast page?' ) && false !== strpos( $hp, 'value="yes"' ) );
+check( 'page prompt: asked on each of those forms, create wording while there is no page', 3 === substr_count( $hp, 'name="podpub_page" id="pp_page_' ) && 3 === substr_count( $hp, 'name="podpub_page" id="pp_page_' ) && false !== strpos( $hp, 'Create the podcast page?' ) && false === strpos( $hp, 'Update the podcast page?' ) && false !== strpos( $hp, 'value="yes"' ) );
 $ps = PodPub_Posts::settings( 5 ); $ps['page_id'] = 901; update_post_meta( 5, '_podpub_posts', $ps );
 $GLOBALS['posts'][901] = (object) array( 'ID' => 901, 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'x', 'post_parent' => 0 );
 check( 'page prompt: update wording once the page exists', false !== strpos( page( 5 ), 'Update the podcast page?' ) );
+$hu = page( 5 );
+check( 'page prompt: once the page exists No is the default button and Yes is not', false !== strpos( $hu, 'data-answer="no" autofocus>No, leave the page alone' ) && false !== strpos( $hu, 'class="button" data-answer="yes">Yes<' ) );
+check( 'page prompt: while there is no page Yes is the default button', false !== strpos( $hp, 'data-answer="yes" autofocus>Yes<' ) );
 $_GET['episode'] = (string) $eid;
 update_post_meta( 5, '_podpub_posts', array( 'enabled' => false ) );
 $h = page( 5 );
