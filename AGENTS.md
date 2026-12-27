@@ -23,7 +23,7 @@ A WordPress plugin to manage Podcasting 2.0 feeds and files. **Podcasting 2.0 co
 - `docs/DECISIONS.md` decisions, assumptions, open items. `docs/TODO.md` the owner's requests not yet done. `docs/PLANS.md` plans for work not built yet (delete a plan once it is built and its decisions are in DECISIONS.md).
 
 ## Naming scheme
-Plugin folder/slug and text domain `podpublisher`, main file `podpublisher.php`, main class `PodPublisher`, shortcode `[podpublisher]`, code prefix `podpub` / `PODPUB_` (classes `PodPub_*`, constants, options, DB tables `podpub_*`, REST namespace `podpub/v1`, JS globals `PodPub*`, CSS `.podpub-*`).
+Plugin folder/slug and text domain `podpublisher`, main file `podpublisher.php`, main class `PodPublisher`, code prefix `podpub` / `PODPUB_` (classes `PodPub_*`, constants, options, DB tables `podpub_*`, REST namespace `podpub/v1`, JS globals `PodPub*`, CSS `.podpub-*`).
 
 ## Rules that must not be broken
 1. **Never bump the major version number (for example to 1.0.0) without the owner's explicit approval.** Use minor/patch bumps (0.x.y). Keep `Version:` and `PODPUB_VERSION` in `plugin/podpublisher.php` and `Stable tag` in `plugin/readme.txt` in step.
