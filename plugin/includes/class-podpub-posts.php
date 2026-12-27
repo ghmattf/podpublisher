@@ -223,9 +223,19 @@ class PodPub_Posts {
 		return $out;
 	}
 
-	/** The top of an episode post: its title, then the episode picture when there is one. */
+	/** A button back to the show page, or '' when there is none. The ?page_id= address keeps working if the page's slug changes. */
+	private static function back_button( $podcast_id ) {
+		$s = self::settings( $podcast_id );
+		if ( ! $s['page'] || ! self::page_exists( $s['page_id'] ) ) {
+			return '';
+		}
+		// Plain HTML with the button block's classes: a block comment would stop WordPress making paragraphs of the notes.
+		return '<div class="wp-block-buttons"><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="' . esc_url( home_url( '/?page_id=' . $s['page_id'] ) ) . '">&larr; Back to the show page</a></div></div>' . "\n";
+	}
+
+	/** The top of an episode post: a button to the show page, its title, then the episode picture when there is one. */
 	private static function post_heading( $podcast_id, $episode_id, $title, $image ) {
-		$h      = '<h1>' . esc_html( $title ) . '</h1>' . "\n";
+		$h      = self::back_button( $podcast_id ) . '<h1>' . esc_html( $title ) . '</h1>' . "\n";
 		$base   = PodPub_Feeds::root_url( $podcast_id );
 		$ep_dir = PodPub_Episodes::dir_name( $episode_id );
 		if ( '' !== $image && '' !== $base && '' !== $ep_dir ) {

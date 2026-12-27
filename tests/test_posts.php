@@ -21,6 +21,7 @@ function get_posts( $a ) { $o = array(); foreach ( $GLOBALS['posts'] as $p ) { i
 function get_post_meta( $id, $k ) { return isset( $GLOBALS['meta'][ $id ][ $k ] ) ? $GLOBALS['meta'][ $id ][ $k ] : ''; }
 function update_post_meta( $id, $k, $v ) { $GLOBALS['meta'][ $id ][ $k ] = $v; }
 function wp_trim_words( $t, $n = 55 ) { return implode( ' ', array_slice( preg_split( '/\s+/', trim( strip_tags( $t ) ) ), 0, $n ) ); }
+function home_url( $p = '' ) { return 'https://example.com' . $p; }
 function wp_insert_post( $a ) { $id = $GLOBALS['next']++; $GLOBALS['posts'][ $id ] = (object) array_merge( array( 'ID' => $id, 'post_parent' => 0 ), $a ); return $id; }
 function wp_slash( $v ) { return $v; }
 function wp_update_post( $a ) { foreach ( $a as $k => $v ) { $GLOBALS['posts'][ $a['ID'] ]->$k = $v; } return $a['ID']; }
@@ -212,6 +213,9 @@ PodPub_Episodes::save( 5, $e2, array_merge( $ep, array( 'title' => 'Two <b>&</b>
 check( 'page: an episode save does not touch the page', false === strpos( $GLOBALS['posts'][ $pages[0]->ID ]->post_content, 'Two' ) );
 PodPub_Posts::sync_page( 5 );
 check( 'page: made once, never changed by the plugin afterwards', $GLOBALS['posts'][ $pages[0]->ID ]->post_content === $c );
+$hb = $hm->invoke( null, 5, 0, 'T', '' );
+check( 'post: a Back to the show page button sits above the title, using the page number', 0 === strpos( $hb, '<div class="wp-block-buttons">' ) && false !== strpos( $hb, '?page_id=' . (int) $pages[0]->ID . '">&larr; Back to the show page</a>' ) && strpos( $hb, 'Back to the show page' ) < strpos( $hb, '<h1>' ) );
+check( 'post: no button for a show without a page', false === strpos( $hm->invoke( null, 6, 0, 'T', '' ), 'Back to the show page' ) );
 $GLOBALS['posts'][ $pages[0]->ID ]->post_content = 'My own edits';
 PodPub_Posts::sync_page( 5, true );
 PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1 ) );
