@@ -191,7 +191,9 @@ class PodPub_Posts {
 			'post_type'     => 'post',
 			'post_status'   => 'publish',
 			'post_title'    => $ep->post_title,
-			'post_content'  => self::neutralise_shortcodes( $content ),
+			'post_content'  => self::neutralise_shortcodes( self::post_heading( $podcast_id, $episode_id, $ep->post_title, $d['image'] ) . $content ),
+			// So post lists start with the notes, not with the title repeated from the heading.
+			'post_excerpt'  => self::neutralise_shortcodes( wp_trim_words( $content, 55 ) ),
 			'post_date'     => wp_date( 'Y-m-d H:i:s', (int) $d['published'] ),
 			'post_date_gmt' => gmdate( 'Y-m-d H:i:s', (int) $d['published'] ),
 		);
@@ -219,6 +221,17 @@ class PodPub_Posts {
 		$out['created'] = ! $existing;
 		$out['warnings'] = array_merge( $out['warnings'], self::set_picture( $podcast_id, $episode_id, $id, $d ) );
 		return $out;
+	}
+
+	/** The top of an episode post: its title, then the episode picture when there is one. */
+	private static function post_heading( $podcast_id, $episode_id, $title, $image ) {
+		$h      = '<h1>' . esc_html( $title ) . '</h1>' . "\n";
+		$base   = PodPub_Feeds::root_url( $podcast_id );
+		$ep_dir = PodPub_Episodes::dir_name( $episode_id );
+		if ( '' !== $image && '' !== $base && '' !== $ep_dir ) {
+			$h .= '<p><img src="' . esc_url( $base . '/' . $ep_dir . '/' . $image ) . '" alt=""></p>' . "\n";
+		}
+		return $h;
 	}
 
 	/**
@@ -435,7 +448,8 @@ class PodPub_Posts {
 	public static function page_content( $podcast_id ) {
 		$d    = PodPub_Details::get( $podcast_id );
 		$base = PodPub_Feeds::root_url( $podcast_id );
-		$h    = '';
+		$feed = PodPub_Feeds::get( $podcast_id );
+		$h    = $feed ? '<h1>' . esc_html( $feed->post_title ) . '</h1>' . "\n" : '';
 		if ( '' !== $base && '' !== $d['image'] ) {
 			$h .= '<p><img src="' . esc_url( $base . '/' . $d['image'] ) . '" alt="" width="300" height="300"></p>' . "\n";
 		}
