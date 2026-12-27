@@ -37,3 +37,6 @@ Details are in docs/PLANS.md. Owner, 2026-12-26: "let's start implementing the t
 63. A player to play the audio, add chapters and VTS manually at the correct location, and calculate the time offset.
 
 74. Live episodes the same as sovereignfeeds.com (live value link, Podping, payments, chat, episode details). Owner, 2026-12-26: "save this documentation about live episodes". Researched, not to be built until asked; details are in docs/PLANS.md.
+
+80. I want the show page to include a title for the show title at the top of the page, and the episode title for episode posts.
+81. Episode posts should include the episode image below the title and it should be set as the featured image.
