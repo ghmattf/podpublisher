@@ -26,8 +26,8 @@ Podcasting 2.0 apps are the primary target but Apple Podcasts, Spotify and simil
 - Chapters from a `chapters.json` file
 
 **Your WordPress site**
-- A post for each episode, with picture and a link back to the show page
 - A page for each show that lists its episodes
+- A post for each episode, with picture and a link back to the show page
 - Optional titles and podcast app links on both
 
 **Extras**
