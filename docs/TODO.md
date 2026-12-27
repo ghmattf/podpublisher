@@ -37,3 +37,6 @@ Details are in docs/PLANS.md. Owner, 2026-12-26: "let's start implementing the t
 63. A player to play the audio, add chapters and VTS manually at the correct location, and calculate the time offset.
 
 74. Live episodes the same as sovereignfeeds.com (live value link, Podping, payments, chat, episode details). Owner, 2026-12-26: "save this documentation about live episodes". Researched, not to be built until asked; details are in docs/PLANS.md.
+
+77. When saving the show feed, clicking "Yes" to update the show page does not appear to make any changes to the page. I tested deleting the show page and clicking "Yes" to update and the page was recreated correctly, but i made changes to this newly created page, clicked "Yes" to update again and the page stayed with the changes I had made.
+78. when on the edit episode screen, make "← Back to <show>" link a button.
