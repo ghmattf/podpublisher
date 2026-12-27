@@ -21,6 +21,7 @@ function get_posts( $a ) { $o = array(); foreach ( $GLOBALS['posts'] as $p ) { i
 function get_post_meta( $id, $k ) { return isset( $GLOBALS['meta'][ $id ][ $k ] ) ? $GLOBALS['meta'][ $id ][ $k ] : ''; }
 function update_post_meta( $id, $k, $v ) { $GLOBALS['meta'][ $id ][ $k ] = $v; }
 function wp_insert_post( $a ) { $id = $GLOBALS['next']++; $GLOBALS['posts'][ $id ] = (object) array_merge( array( 'ID' => $id, 'post_parent' => 0 ), $a ); return $id; }
+function wp_slash( $v ) { return $v; }
 function wp_update_post( $a ) { foreach ( $a as $k => $v ) { $GLOBALS['posts'][ $a['ID'] ]->$k = $v; } return $a['ID']; }
 function wp_trash_post( $id ) { $GLOBALS['posts'][ $id ]->post_status = 'trash'; $GLOBALS['trashed'][] = $id; }
 function delete_post_meta( $id, $k ) { unset( $GLOBALS['meta'][ $id ][ $k ] ); }
@@ -207,6 +208,12 @@ $GLOBALS['posts'][ $pages[0]->ID ]->post_content = 'My own edits';
 PodPub_Posts::sync_page( 5, true );
 PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1 ) );
 check( 'page: the owner\'s edits are kept', 'My own edits' === $GLOBALS['posts'][ $pages[0]->ID ]->post_content );
+$problems = PodPub_Posts::sync_page( 5, true, true );
+check( 'page: answering Yes to update rebuilds the page', array() === $problems && false !== strpos( $GLOBALS['posts'][ $pages[0]->ID ]->post_content, '<!-- wp:' ) && false === strpos( $GLOBALS['posts'][ $pages[0]->ID ]->post_content, 'My own edits' ) );
+$GLOBALS['posts'][ $pages[0]->ID ]->post_content = 'My own edits';
+$GLOBALS['deny'] = array( 'edit_post' );
+check( 'page: not rebuilt without permission to edit it', array() !== PodPub_Posts::sync_page( 5, true, true ) && 'My own edits' === $GLOBALS['posts'][ $pages[0]->ID ]->post_content );
+$GLOBALS['deny'] = array();
 $GLOBALS['deny'] = array( 'publish_pages' );
 PodPub_Posts::save_settings( 6, array( 'page' => 1 ) );
 check( 'page: without publish_pages, refused', count( wp_posts( 'page' ) ) === 1 );

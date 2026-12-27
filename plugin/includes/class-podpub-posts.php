@@ -277,14 +277,22 @@ class PodPub_Posts {
 	 * @param bool $create     Make the page if there is none.
 	 * @return string[] warnings.
 	 */
-	public static function sync_page( $podcast_id, $create = false ) {
+	public static function sync_page( $podcast_id, $create = false, $rebuild = false ) {
 		$s = self::settings( $podcast_id );
 		if ( ! $s['page'] || PodPub_Feeds::is_pending( $podcast_id ) ) {
 			return array();
 		}
 		$exists = self::page_exists( $s['page_id'] );
+		if ( $exists && $rebuild ) {
+			// Only after the owner answers Yes to "Update the podcast page?": the content is made again, title and address stay.
+			if ( ! current_user_can( 'edit_post', $s['page_id'] ) ) {
+				return array( 'You are not allowed to edit the podcast page, so it was not updated.' );
+			}
+			$done = wp_update_post( wp_slash( array( 'ID' => $s['page_id'], 'post_content' => self::page_content( $podcast_id ) ) ), true );
+			return is_wp_error( $done ) || ! $done ? array( 'The podcast page could not be updated.' ) : array();
+		}
 		if ( $exists || ! $create ) {
-			return array(); // The page is made once. After that the owner's edits are theirs: it is never changed here.
+			return array(); // Otherwise the owner's edits are theirs: the page is not changed.
 		}
 		$feed = PodPub_Feeds::get( $podcast_id );
 		if ( ! $feed ) {
@@ -299,7 +307,7 @@ class PodPub_Posts {
 		if ( ! current_user_can( 'publish_pages' ) ) {
 			return array( 'You are not allowed to publish pages, so the podcast page was not created.' );
 		}
-		$id = wp_insert_post( $args, true );
+		$id = wp_insert_post( wp_slash( $args ), true );
 		if ( is_wp_error( $id ) || ! $id ) {
 			return array( 'The podcast page could not be created.' );
 		}

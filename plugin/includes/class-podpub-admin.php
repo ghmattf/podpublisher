@@ -286,13 +286,15 @@ class PodPub_Admin {
 		if ( $draft || ! empty( $result['errors'] ) || ! PodPub_Posts::page_wanted( $id ) ) {
 			return;
 		}
-		$ans = isset( $_POST['podpub_page'] ) && is_string( $_POST['podpub_page'] ) ? sanitize_key( wp_unslash( $_POST['podpub_page'] ) ) : 'yes'; // phpcs:ignore WordPress.Security.NonceVerification
+		$ans = isset( $_POST['podpub_page'] ) && is_string( $_POST['podpub_page'] ) ? sanitize_key( wp_unslash( $_POST['podpub_page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 		if ( 'no' === $ans ) {
 			return;
 		}
 		$had                = PodPub_Posts::page_present( $id );
-		$result['warnings'] = array_merge( $result['warnings'], PodPub_Posts::sync_page( $id, true ) );
-		if ( PodPub_Posts::page_present( $id ) ) {
+		$rebuild            = $had && 'yes' === $ans;
+		$problems           = PodPub_Posts::sync_page( $id, true, $rebuild );
+		$result['warnings'] = array_merge( $result['warnings'], $problems );
+		if ( PodPub_Posts::page_present( $id ) && ( ! $had || ( $rebuild && ! $problems ) ) ) {
 			$result['page'] = $had ? 'updated' : 'created';
 		}
 	}
@@ -529,8 +531,7 @@ class PodPub_Admin {
 		return <<<'CSS'
 .podpub{--pp-accent:#2271b1;--pp-border:#c3c4c7;--pp-soft:#f6f7f7;--pp-text:#1d2327;--pp-muted:#646970;--pp-ok:#00a32a;--pp-warn:#dba617;--pp-bad:#d63638;max-width:1100px}
 .podpub h1{margin-bottom:8px}
-.podpub-back{display:inline-block;margin:0 0 10px;text-decoration:none;color:var(--pp-muted)}
-.podpub-back:hover{color:var(--pp-accent)}
+.podpub-back{margin:0 0 10px}
 .podpub-hero{display:flex;gap:16px;align-items:center;background:#fff;border:1px solid var(--pp-border);border-radius:8px;padding:14px 18px;margin:12px 0 18px}
 .podpub-hero-art{flex:0 0 72px;width:72px;height:72px;border-radius:8px;overflow:hidden;background:var(--pp-soft);border:1px solid var(--pp-border)}
 .podpub-hero-art img{width:100%;height:100%;object-fit:cover;display:block}
@@ -993,8 +994,8 @@ JS;
 
 	/**
 	 * The podcast page question, asked when Save and write feed is pressed and the podcast has a page
-	 * (posts on, page on): create or update it? The answer goes in a hidden field that starts at "yes"
-	 * (also what a browser without script sends). Save as draft does not ask.
+	 * (posts on, page on): create or update it? The answer goes in a hidden field that starts empty
+	 * (a browser without script creates a missing page but never overwrites one). Save as draft does not ask.
 	 */
 	private static function render_page_prompt( $id, $k ) {
 		if ( ! PodPub_Posts::page_wanted( (int) $id ) ) {
@@ -1002,7 +1003,7 @@ JS;
 		}
 		$have = PodPub_Posts::page_present( (int) $id );
 		$h    = 'pp_page_' . $k;
-		echo '<input type="hidden" name="podpub_page" id="' . esc_attr( $h ) . '" value="yes">';
+		echo '<input type="hidden" name="podpub_page" id="' . esc_attr( $h ) . '" value="">';
 		echo '<dialog class="podpub-dialog" id="' . esc_attr( $h ) . '_dlg" aria-labelledby="' . esc_attr( $h ) . '_ttl"><div class="podpub-dialog-box">';
 		echo '<h3 id="' . esc_attr( $h ) . '_ttl">Podcast page</h3>';
 		if ( $have ) {
@@ -1010,7 +1011,7 @@ JS;
 		} else {
 			echo '<p>Create the podcast page?</p><p class="description">The page will show the show art, the description and a list of the WordPress posts made for the episodes.</p>';
 		}
-		echo '<div class="podpub-dialog-foot"><button type="button" class="button button-primary" data-answer="yes" autofocus>Yes</button><button type="button" class="button" data-answer="no">No, leave the page alone</button><button type="button" class="button" data-answer="back">Back to editing</button></div>';
+		echo '<div class="podpub-dialog-foot"><button type="button" class="button' . ( $have ? '' : ' button-primary' ) . '" data-answer="yes"' . ( $have ? '' : ' autofocus' ) . '>Yes</button><button type="button" class="button' . ( $have ? ' button-primary' : '' ) . '" data-answer="no"' . ( $have ? ' autofocus' : '' ) . '>No, leave the page alone</button><button type="button" class="button" data-answer="back">Back to editing</button></div>';
 		echo '</div></dialog>';
 		echo '<script>(function(){var h=document.getElementById("' . $h . '"),d=document.getElementById("' . $h . '_dlg"),f=h&&h.form;if(!f||!d||typeof d.showModal!=="function")return;var ok=false;
 f.addEventListener("submit",function(e){if(window.tinymce&&tinymce.triggerSave)tinymce.triggerSave();if(ok||(e.submitter&&e.submitter.name==="podpub_as_draft"))return;e.preventDefault();d.showModal();});
@@ -1537,7 +1538,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 	private static function render_episode( $id, $feed, $which, $notice ) {
 		$eid  = 'new' === $which ? 0 : (int) $which;
 		$post = $eid ? PodPub_Episodes::get( $eid, $id ) : null;
-		echo '<a class="podpub-back" href="' . esc_url( self::feed_page_url( $id, array( 'tab' => 'episodes' ) ) ) . '">&larr; Back to ' . esc_html( $feed->post_title ) . '</a>';
+		echo '<a class="button podpub-back" href="' . esc_url( self::feed_page_url( $id, array( 'tab' => 'episodes' ) ) ) . '">&larr; Back to ' . esc_html( $feed->post_title ) . '</a>';
 		if ( $eid && ! $post ) {
 			echo '<h2>Episode not found</h2>';
 			return;
@@ -1864,7 +1865,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		}
 		echo '</td></tr>';
 		echo '<tr><th scope="row">Podcast page</th><td><label><input type="checkbox" name="podpub_posts[page]" value="1"' . checked( $s['page'], true, false ) . '> Keep a WordPress page for this podcast that lists its published episodes</label>';
-		echo '<p class="description">The page is made once, when you save this tab (or press Create podcast). It has the show art and description and a list of the episode posts (Pagelayer\'s Posts block, or Latest Posts if Pagelayer is not active), newest first, filtered by the category chosen above (the site&rsquo;s default category when none is chosen). After that it is yours: PodPublisher never changes it, so edit it in WordPress as you like. Unticking this box leaves the page as it is.</p>';
+		echo '<p class="description">The page is made when you save this tab (or press Create podcast). After that it only changes if you answer Yes to the update question when saving the show. It has the show art and description and a list of the episode posts (Pagelayer\'s Posts block, or Latest Posts if Pagelayer is not active), newest first, filtered by the category chosen above (the site&rsquo;s default category when none is chosen). After that it is yours: PodPublisher never changes it, so edit it in WordPress as you like. Unticking this box leaves the page as it is.</p>';
 		if ( '' !== $page ) {
 			echo '<p><a class="button" href="' . esc_url( $page ) . '" target="_blank" rel="noopener">View the page <span class="dashicons dashicons-external" aria-hidden="true" style="font-size:16px;width:16px;height:16px;line-height:30px;vertical-align:middle"></span><span class="screen-reader-text">(opens in a new tab)</span></a></p>';
 		}
