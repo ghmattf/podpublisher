@@ -380,7 +380,48 @@ class PodPub_Posts {
 	}
 
 	/**
-	 * The page's content: show art and description, then a Latest Posts block of the episode posts.
+	 * Pagelayer's Posts block for the episode posts, with the owner's settings (load-more button,
+	 * aligned right, one column, height ratio 1). '' when no category can be named.
+	 */
+	public static function pagelayer_posts_block( $podcast_id ) {
+		$ids = self::settings( $podcast_id )['categories'];
+		if ( ! $ids && function_exists( 'get_option' ) ) {
+			$def = (int) get_option( 'default_category' );
+			$ids = $def ? array( $def ) : array();
+		}
+		$terms = array();
+		foreach ( self::categories() as $c ) {
+			if ( in_array( (int) $c->term_id, $ids, true ) && ! empty( $c->slug ) ) {
+				$terms[] = 'category:' . $c->slug . ':' . (int) $c->term_id;
+			}
+		}
+		if ( ! $terms ) {
+			return '';
+		}
+		$attrs = array(
+			'include_by'     => 'term',
+			'inc_term'       => implode( ',', $terms ),
+			'infinite_types' => 'button',
+			'alignment'      => 'right',
+			'columns'        => '1',
+			'col_gap'        => null,
+			'row_gap'        => null,
+			'ratio'          => 1,
+			'show_more'      => '',
+			// Pagelayer gives every block its own id: three letters and four digits.
+			'pagelayer-id'   => substr( str_shuffle( 'abcdefghijklmnopqrstuvwxyz' ), 0, 3 ) . mt_rand( 1000, 9999 ),
+		);
+		return '<!-- wp:pagelayer/pl-posts ' . wp_json_encode( $attrs ) . ' /-->';
+	}
+
+	/** The episode list on a new show page: Pagelayer's Posts block, or Latest Posts without Pagelayer. */
+	public static function posts_block( $podcast_id ) {
+		$block = defined( 'PAGELAYER_VERSION' ) ? self::pagelayer_posts_block( $podcast_id ) : '';
+		return '' !== $block ? $block : self::latest_posts_block( $podcast_id );
+	}
+
+	/**
+	 * The page's content: show art and description, then a block listing the episode posts.
 	 * Everything is escaped.
 	 */
 	public static function page_content( $podcast_id ) {
@@ -395,7 +436,7 @@ class PodPub_Posts {
 		} elseif ( '' !== trim( $d['description'] ) ) {
 			$h .= '<p>' . esc_html( $d['description'] ) . '</p>' . "\n";
 		}
-		return self::neutralise_shortcodes( $h ) . self::latest_posts_block( $podcast_id ); // The block's own brackets must stay.
+		return self::neutralise_shortcodes( $h ) . self::posts_block( $podcast_id ); // The block's own brackets must stay.
 	}
 
 	/**

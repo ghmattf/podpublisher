@@ -191,6 +191,11 @@ check( 'page: with no category chosen the block filters by the site default cate
 PodPub_Posts::save_settings( 6, array( 'enabled' => 1, 'categories' => array( 7, 8 ) ) );
 check( 'page: with categories chosen the block filters by those', false !== strpos( PodPub_Posts::latest_posts_block( 6 ), '"categories":[{"id":7,"name":"News","slug":"news"},{"id":8,"name":"Extra","slug":"extra"}]' ) );
 check( 'page: the text has its shortcode brackets neutralised but the block keeps its own', 0 === preg_match( '/\[caption/', PodPub_Posts::page_content( 5 ) ) && false !== strpos( PodPub_Posts::page_content( 5 ), '"categories":[' ) );
+check( 'page: without Pagelayer the Latest Posts block is used', 0 === strpos( PodPub_Posts::posts_block( 6 ), '<!-- wp:latest-posts ' ) );
+define( 'PAGELAYER_VERSION', '2.2.5' );
+preg_match( '/^<!-- wp:pagelayer\/pl-posts (\{.*\}) \/-->$/', PodPub_Posts::posts_block( 6 ), $pm ); $pa = isset( $pm[1] ) ? json_decode( $pm[1], true ) : array();
+check( 'page: with Pagelayer the Posts block includes the chosen categories by term', isset( $pa['include_by'] ) && 'term' === $pa['include_by'] && 'category:news:7,category:extra:8' === $pa['inc_term'] );
+check( 'page: the Posts block has a button for more, right alignment, one column and height ratio 1', isset( $pa['ratio'] ) && 'button' === $pa['infinite_types'] && 'right' === $pa['alignment'] && '1' === $pa['columns'] && 1 === $pa['ratio'] && 1 === preg_match( '/^[a-z]{3}\d{4}$/', $pa['pagelayer-id'] ) );
 PodPub_Posts::save_settings( 6, array( 'enabled' => 1 ) );
 PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1 ) );
 check( 'page: saving again never duplicates', count( wp_posts( 'page' ) ) === 1 );
