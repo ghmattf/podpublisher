@@ -1,6 +1,6 @@
 # PodPublisher
 
-A WordPress plugin for publishing Podcasting 2.0 feeds and files from your own site. You keep the audio, artwork and RSS feed on your own hosting, and manage them from the WordPress dashboard.
+A WordPress plugin for publishing Podcasting 2.0 feeds and files from your own site.
 
 Podcasting 2.0 apps are the primary target but Apple Podcasts, Spotify and similar services are also supported.
 
