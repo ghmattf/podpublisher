@@ -19,7 +19,7 @@ Podcasting 2.0 apps are the primary target but Apple Podcasts, Spotify and simil
 - Chapters, transcripts and soundbites
 - People, location, funding and license
 - Live episodes, trailers and alternate files (alternate enclosure)
-- Cross-app comments, podroll and block
+- Cross-app comments, podroll and app blocking
 
 **Importing**
 - Time splits from pasted code, a file, or [The Split Kit](https://thesplitkit.com)
