@@ -279,3 +279,5 @@ What sovereignfeeds.com offers, from its site (2026-11-20): create a feed (requi
 133. **No author in the Posts block (0.36.5, TODO 84).** Owner sent a copied block with `"meta":"date"`; the plugin now sets it. Existing show pages change on Yes to the update question. Not checked in real WordPress.
 
 134. **Centred pictures (0.36.6, TODO 85).** Owner: centre the picture on the show page and in episode posts. Existing pages and posts change on Yes to their update questions. A featured image printed by the theme is not affected. Not checked in real WordPress.
+
+135. **Titles option (0.37.1, TODO 86).** Owner: a WordPress posts tab option to show the show or episode title at the top of the show page and episode posts, on by default. The Back to the show page button stays either way. It takes effect when a page or post is next made or updated. Several categories in the Posts block stay untested, low priority (TODO 87). Not checked in real WordPress.

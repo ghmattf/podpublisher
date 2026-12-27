@@ -24,7 +24,7 @@ class PodPub_Posts {
 	 * Settings for a podcast.
 	 *
 	 * @param int $podcast_id Podcast record id.
-	 * @return array enabled (bool), author (int, 0 = whoever saves), categories (int[]), page (bool), page_id (int).
+	 * @return array enabled (bool), author (int, 0 = whoever saves), categories (int[]), page (bool), page_id (int), titles (bool).
 	 */
 	public static function settings( $podcast_id ) {
 		$saved = get_post_meta( (int) $podcast_id, self::META_SETTINGS, true );
@@ -35,6 +35,7 @@ class PodPub_Posts {
 			'categories' => isset( $saved['categories'] ) && is_array( $saved['categories'] ) ? array_values( array_map( 'intval', $saved['categories'] ) ) : array(),
 			'page'       => isset( $saved['page'] ) ? (bool) $saved['page'] : true,
 			'page_id'    => isset( $saved['page_id'] ) ? (int) $saved['page_id'] : 0,
+			'titles'     => isset( $saved['titles'] ) ? (bool) $saved['titles'] : true,
 		);
 	}
 
@@ -46,7 +47,7 @@ class PodPub_Posts {
 	 * Check and keep the podcast's posts settings. Creates the page when asked and none exists.
 	 *
 	 * @param int   $podcast_id Podcast record id.
-	 * @param array $in         Form values: enabled, author, categories[], page.
+	 * @param array $in         Form values: enabled, author, categories[], page, titles (kept as it is when absent).
 	 * @return array errors, warnings.
 	 */
 	public static function save_settings( $podcast_id, $in ) {
@@ -58,6 +59,9 @@ class PodPub_Posts {
 		$s            = self::settings( $podcast_id );
 		$s['enabled'] = ! empty( $in['enabled'] );
 		$s['page']    = ! empty( $in['page'] );
+		if ( isset( $in['titles'] ) ) {
+			$s['titles'] = ! empty( $in['titles'] ); // The form sends 0 when unticked.
+		}
 
 		$author = isset( $in['author'] ) ? (int) $in['author'] : 0;
 		if ( $author > 0 ) {
@@ -233,9 +237,12 @@ class PodPub_Posts {
 		return '<div class="wp-block-buttons"><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="' . esc_url( home_url( '/?page_id=' . $s['page_id'] ) ) . '">&larr; Back to the show page</a></div></div>' . "\n";
 	}
 
-	/** The top of an episode post: a button to the show page, its title, then the episode picture when there is one. */
+	/** The top of an episode post: a button to the show page, its title (when titles are on), then the episode picture when there is one. */
 	private static function post_heading( $podcast_id, $episode_id, $title, $image ) {
-		$h      = self::back_button( $podcast_id ) . '<h1>' . esc_html( $title ) . '</h1>' . "\n";
+		$h      = self::back_button( $podcast_id );
+		if ( self::settings( $podcast_id )['titles'] ) {
+			$h .= '<h1>' . esc_html( $title ) . '</h1>' . "\n";
+		}
 		$base   = PodPub_Feeds::root_url( $podcast_id );
 		$ep_dir = PodPub_Episodes::dir_name( $episode_id );
 		if ( '' !== $image && '' !== $base && '' !== $ep_dir ) {
@@ -460,7 +467,7 @@ class PodPub_Posts {
 		$d    = PodPub_Details::get( $podcast_id );
 		$base = PodPub_Feeds::root_url( $podcast_id );
 		$feed = PodPub_Feeds::get( $podcast_id );
-		$h    = $feed ? '<h1>' . esc_html( $feed->post_title ) . '</h1>' . "\n" : '';
+		$h    = $feed && self::settings( $podcast_id )['titles'] ? '<h1>' . esc_html( $feed->post_title ) . '</h1>' . "\n" : '';
 		if ( '' !== $base && '' !== $d['image'] ) {
 			$h .= '<p style="text-align:center"><img class="aligncenter" src="' . esc_url( $base . '/' . $d['image'] ) . '" alt="" width="300" height="300" style="display:block;margin-left:auto;margin-right:auto;max-width:100%;height:auto"></p>' . "\n";
 		}

@@ -217,6 +217,14 @@ check( 'page: made once, never changed by the plugin afterwards', $GLOBALS['post
 $hb = $hm->invoke( null, 5, 0, 'T', '' );
 check( 'post: a Back to the show page button sits above the title, using the page number', 0 === strpos( $hb, '<div class="wp-block-buttons">' ) && false !== strpos( $hb, '?page_id=' . (int) $pages[0]->ID . '">&larr; Back to the show page</a>' ) && strpos( $hb, 'Back to the show page' ) < strpos( $hb, '<h1>' ) );
 check( 'post: no button for a show without a page', false === strpos( $hm->invoke( null, 6, 0, 'T', '' ), 'Back to the show page' ) );
+check( 'titles: on unless switched off', true === PodPub_Posts::settings( 5 )['titles'] );
+$keep = PodPub_Posts::settings( 5 );
+PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1, 'titles' => '0' ) );
+check( 'titles: switched off, no heading in the post or on the page', false === PodPub_Posts::settings( 5 )['titles'] && false === strpos( $hm->invoke( null, 5, 0, 'T', '' ), '<h1>' ) && false === strpos( PodPub_Posts::page_content( 5 ), '<h1>' ) );
+PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1 ) );
+check( 'titles: a save that does not mention them keeps the choice', false === PodPub_Posts::settings( 5 )['titles'] );
+PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1, 'titles' => '1' ) );
+check( 'titles: switched back on, the headings return', 0 === strpos( PodPub_Posts::page_content( 5 ), '<h1>' ) );
 $GLOBALS['posts'][ $pages[0]->ID ]->post_content = 'My own edits';
 PodPub_Posts::sync_page( 5, true );
 PodPub_Posts::save_settings( 5, array( 'enabled' => 1, 'author' => 3, 'page' => 1 ) );
