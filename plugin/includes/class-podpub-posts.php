@@ -438,6 +438,7 @@ class PodPub_Posts {
 			'col_gap'        => null,
 			'row_gap'        => null,
 			'ratio'          => 1,
+			'meta'           => 'date', // The details under each post: the date only, so no author.
 			'show_more'      => '',
 			// Pagelayer gives every block its own id: three letters and four digits.
 			'pagelayer-id'   => substr( str_shuffle( 'abcdefghijklmnopqrstuvwxyz' ), 0, 3 ) . mt_rand( 1000, 9999 ),
