@@ -27,7 +27,7 @@ Podcasting 2.0 apps are the primary target but Apple Podcasts, Spotify and simil
 
 **Podcast page and episode posts (optional WordPress features)**
 - Generates a page for your podcast that lists all its episodes
-- A post for each episode, with picture and a link back to the show page
+- Generate a post for each episode, with a link back to the show page
 - Optional titles and podcast app links on both
 
 **Extras**
