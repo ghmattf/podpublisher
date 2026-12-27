@@ -18,7 +18,7 @@ Podcasting 2.0 apps are the primary target but Apple Podcasts, Spotify and simil
 - Value (Lightning payments) and value time splits
 - Chapters, transcripts and soundbites
 - People, location, funding and license
-- Live episodes, trailers and alternate files
+- Live episodes, trailers and alternate files (alternate enclosure)
 - Cross-app comments, podroll and block
 
 **Importing**
