@@ -10,7 +10,7 @@ Podcasting 2.0 apps are the primary target but Apple Podcasts, Spotify and simil
 
 **Podcasts and episodes**
 - Manage several podcasts, each with its own folder and feed
-- Upload large audio files in pieces, so the server's upload limit doesn't stop them
+- Support for uploading large audio files, breaking the file into smaller chunks so that server upload file size limits are not triggered
 - Adopt an existing feed, keeping its GUIDs and listing what would be lost before anything is written
 - Smaller copies of pictures for apps to choose from
 
