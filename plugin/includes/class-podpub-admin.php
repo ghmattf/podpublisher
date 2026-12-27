@@ -34,6 +34,7 @@ class PodPub_Admin {
 		add_action( 'admin_post_podpub_create_podcast', array( __CLASS__, 'handle_create_podcast' ) );
 		add_action( 'wp_ajax_podpub_chunk', array( __CLASS__, 'handle_chunk' ) );
 		add_action( 'wp_ajax_podpub_import_splits', array( __CLASS__, 'handle_import_splits' ) );
+		add_action( 'wp_ajax_podpub_import_chapters', array( __CLASS__, 'handle_import_chapters' ) );
 		add_action( 'wp_ajax_podpub_geo_search', array( __CLASS__, 'handle_geo_search' ) );
 	}
 
@@ -774,6 +775,30 @@ return b;}
 addBtn.addEventListener("click",function(){openDialog(null);});
 render();
 });
+document.querySelectorAll("[data-podpub-chapters]").forEach(function(box){
+var file=box.querySelector("[data-podpub-chapters-file]"),msg=box.querySelector("[data-podpub-chapters-msg]");
+var list=box.parentNode.querySelector('[data-podpub-list][data-noun="chapter"]');
+function say(lines,cls){lines.forEach(function(t){var p=document.createElement("p");p.textContent=t;p.className=cls;msg.appendChild(p);});}
+function fail(lines){msg.textContent="";say(lines,"podpub-import-error");}
+file.addEventListener("change",function(){var f=file.files[0];if(!f)return;msg.textContent="";
+if(f.size>1048576){file.value="";fail(["That file is over 1 MB."]);return;}
+var rd=new FileReader();rd.onload=function(){file.value="";
+var d=new FormData();d.append("action","podpub_import_chapters");d.append("nonce",box.getAttribute("data-nonce"));d.append("text",String(rd.result));
+file.disabled=true;say(["Importing..."],"description");
+fetch(box.getAttribute("data-url"),{method:"POST",body:d,credentials:"same-origin"}).then(function(r){return r.json();}).then(function(r){
+var data=r.data||{};
+if(!r.success){fail(data.errors||["The import failed."]);return;}
+if(!list){fail(["The list could not be updated."]);return;}
+msg.textContent="";
+var res={rows:data.rows,replace:true,added:0,over:0};
+list.dispatchEvent(new CustomEvent("podpub-fill",{detail:res}));
+var u=box.parentNode.querySelector('input[name$="[chapters_url]"]');if(u)u.value="";
+say([res.added+" chapter(s) added to the list. Save the episode to keep them."],"description");
+if(res.over)say([res.over+" did not fit: the list is full."],"podpub-import-error");
+say(data.warnings||[],"podpub-import-error");
+}).catch(function(){fail(["The import failed. Reload the page and try again."]);}).then(function(){file.disabled=false;});};
+rd.readAsText(f);});
+});
 document.querySelectorAll("[data-podpub-import]").forEach(function(box){
 function q(s){return box.querySelector(s);}
 var type=q("[data-podpub-import-type]"),go=q("[data-podpub-import-go]"),msg=q("[data-podpub-import-msg]"),code=q("textarea"),link=q("[data-podpub-import-link]"),file=q("[data-podpub-import-file]"),offset=q("[data-podpub-import-offset]");
@@ -1147,6 +1172,35 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 		echo '</form>';
 	}
 
+	/** Chapters file import: the chosen file's chapters appear in the list above at once. Nothing is saved. */
+	private static function render_chapters_import() {
+		echo '<div data-podpub-chapters data-url="' . esc_url( admin_url( 'admin-ajax.php' ) ) . '" data-nonce="' . esc_attr( wp_create_nonce( 'podpub_chapters' ) ) . '">';
+		echo '<h4>Import chapters</h4><p><label>Choose a <code>chapters.json</code> file (JSON chapters, up to 1 MB)<br><input type="file" data-podpub-chapters-file accept=".json,application/json"></label></p>';
+		echo '<div role="status" data-podpub-chapters-msg></div>';
+		echo '<p class="description">The file\'s chapters replace the list above and any chapters file address. Save the episode to keep them.</p></div>';
+	}
+
+	/** Read an uploaded chapters file and send it back as list rows. Nothing is saved. */
+	public static function handle_import_chapters() {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_send_json_error( array( 'errors' => array( 'You do not have permission to do that.' ) ), 403 );
+		}
+		check_ajax_referer( 'podpub_chapters', 'nonce' );
+		$text     = isset( $_POST['text'] ) && is_string( $_POST['text'] ) ? wp_unslash( $_POST['text'] ) : ''; // phpcs:ignore
+		$errors   = array();
+		$warnings = array();
+		$rows     = array();
+		if ( strlen( $text ) > 1048576 ) {
+			$errors[] = 'The chapters file is over 1 MB.';
+		} else {
+			$rows = PodPub_P20::chapters_from_json( $text, $errors, $warnings );
+		}
+		if ( $errors ) {
+			wp_send_json_error( array( 'errors' => $errors ) );
+		}
+		wp_send_json_success( array( 'rows' => $rows, 'warnings' => $warnings ) );
+	}
+
 	/**
 	 * The time split import box: pick a source, press Import (a chosen file imports at once)
 	 * and the splits appear in the list above. Only the pasted-code box is also read on Save.
@@ -1338,9 +1392,7 @@ d.addEventListener("cancel",function(e){e.preventDefault();d.close();});
 			echo '<table class="form-table" role="presentation">';
 			$in_text( 'chapters_url', 'Or: a chapters file hosted elsewhere', $d['chapters_url'], 'https://', 'regular-text' );
 			echo '</table><p class="description">Use the list above or this address, not both.</p>';
-			echo '<p>Or upload a <code>chapters.json</code> file (JSON chapters, up to 1 MB): ';
-			self::render_chunk_input( 'chapters', 'podpub_chapters_file', $prefix . '[chapters_staged]', '.json,application/json', $v( 'chapters_staged', '' ) );
-			echo ' It replaces the list above and any address when you save. Fields PodPublisher does not keep are named in a warning.</p>';
+			self::render_chapters_import();
 
 			echo '<h3>Transcripts</h3><p class="description">Links to transcript or caption files (hosted elsewhere or copied into the episode folder). Language is optional (the podcast\'s language is assumed). Put captions in Rel if the file has timecodes and is meant as closed captions.</p>';
 			self::render_rows( $prefix . '[transcripts]', $rows( 'transcripts', $d['transcripts'] ), array(
