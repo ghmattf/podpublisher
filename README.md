@@ -15,7 +15,7 @@ Podcasting 2.0 apps are the primary target but Apple Podcasts, Spotify and simil
 - Uploaded images automatically generate multiple sizes for apps to choose from
 
 **Podcasting 2.0 tags**
-- Value (Lightning payments) and value time splits
+- Value (Lightning payments) and Value Time Splits
 - Chapters, transcripts and soundbites
 - People, location, funding and license
 - Live episodes, trailers and alternate files (alternate enclosure)
