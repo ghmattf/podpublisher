@@ -11,7 +11,7 @@ Podcasting 2.0 apps are the primary target but Apple Podcasts, Spotify and simil
 **Podcasts and episodes**
 - Manage several podcasts, each with its own folder and feed
 - Uploads of large audio files are automatically broken into smaller chunks so that server upload file size limits are not triggered
-- Adopt an existing feed, keeping its GUIDs and listing what would be lost before anything is written
+- Already hosting your feed on your site? Adopt it in so you can manage it with PodPublisher, keeping its original GUIDs, URLs, files and old episode details
 - Smaller copies of pictures for apps to choose from
 
 **Podcasting 2.0 tags**

@@ -39,5 +39,3 @@ Details are in docs/PLANS.md. Owner, 2026-12-26: "let's start implementing the t
 74. Live episodes the same as sovereignfeeds.com (live value link, Podping, payments, chat, episode details). Owner, 2026-12-26: "save this documentation about live episodes". Researched, not to be built until asked; details are in docs/PLANS.md.
 
 87. More than one category: i haven't tested it yet and it is a low priority at this moment.
-
-96. README review comment on the adopt line: "Already hosting your feed on your site? Adopt it in so you can manage it with PodPublisher, keeping its original GUIDs, urls, files and old episode details"
