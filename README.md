@@ -25,7 +25,7 @@ Podcasting 2.0 apps are the primary target but Apple Podcasts, Spotify and simil
 - Time splits from pasted code, a file, or [The Split Kit](https://thesplitkit.com)
 - Chapters from a `chapters.json` file
 
-**Automatically generate a page for your podcast and a post for each episode (optional WordPress features)**
+**Podcast page and episode posts (optional WordPress features)**
 - A page for each show that lists its episodes
 - A post for each episode, with picture and a link back to the show page
 - Optional titles and podcast app links on both
