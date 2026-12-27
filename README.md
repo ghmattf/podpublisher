@@ -22,7 +22,7 @@ Podcasting 2.0 apps are the primary target but Apple Podcasts, Spotify and simil
 - Cross-app comments, podroll and app blocking
 
 **Importing**
-- Time splits from pasted code, a file, or [The Split Kit](https://thesplitkit.com)
+- Value Time Splits from pasted code, a file, or [The Split Kit](https://thesplitkit.com)
 - Chapters from a `chapters.json` file
 
 **Podcast page and episode posts (optional WordPress features)**
