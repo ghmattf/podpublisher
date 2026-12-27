@@ -124,3 +124,4 @@ Owner: "what is required to add the feature for a live episode the same as sover
 
 **Suggested order** (not yet agreed by the owner): guid fix and live value link; Podping; value block, chat and details.
 
+**Closed by the owner (2026-12-27):** TODO 61, 64, 65 and 66 (decision 125).
